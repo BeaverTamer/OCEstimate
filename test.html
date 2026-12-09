@@ -739,15 +739,34 @@
       if (!opts.background) notify('Pulling real Crime Pass Rates from Torn Stats...');
 
       try {
-        const url = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}/faction/cpr`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.status === false || data.error) {
-          throw new Error(data.message || data.error || 'Torn Stats API Error');
+        const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
+        const candidatePaths = ['/faction/crimes', '/faction/roster', '/cpr'];
+        let data = null;
+        let lastErr = '';
+
+        for (const p of candidatePaths) {
+          try {
+            const res = await fetch(`${base}${p}`);
+            if (!res.ok) {
+              lastErr = `HTTP ${res.status} on ${p}`;
+              continue;
+            }
+            const json = await res.json();
+            if (json && json.status !== false && !json.error) {
+              data = json;
+              break;
+            }
+            lastErr = json?.message || json?.error || `Invalid response on ${p}`;
+          } catch (err) {
+            lastErr = err.message;
+          }
         }
 
-        const root = data.cpr || data.faction?.cpr || data.members || data;
+        if (!data) {
+          throw new Error(lastErr || 'Torn Stats endpoint not found.');
+        }
+
+        const root = data.cpr || data.crimes || data.faction?.cpr || data.faction?.crimes || data.members || data;
         if (!root || typeof root !== 'object') {
           throw new Error('No CPR data found in Torn Stats response.');
         }
@@ -756,12 +775,9 @@
         let updatedCount = 0;
         let memberCount = 0;
 
-        Object.entries(root).forEach(([uidKey, userVal]) => {
-          const uid = Number(uidKey);
-          if (!uid || !userVal || typeof userVal !== 'object') return;
-          const crimesMap = userVal.cpr && typeof userVal.cpr === 'object' ? userVal.cpr : userVal;
-          let memberTouched = false;
-
+        const ingestMemberCrimes = (uid, crimesMap) => {
+          if (!uid || !crimesMap || typeof crimesMap !== 'object') return false;
+          let touched = false;
           Object.entries(crimesMap).forEach(([rawCrime, rolesObj]) => {
             if (!rolesObj || typeof rolesObj !== 'object') return;
             const crimeName = matchCanonicalCrimeName(rawCrime);
@@ -787,12 +803,28 @@
                 source: 'tornstats'
               };
               updatedCount++;
-              memberTouched = true;
+              touched = true;
             });
           });
+          return touched;
+        };
 
-          if (memberTouched) memberCount++;
-        });
+        // Case 1: Personal `/cpr` response keyed directly by crime name (e.g. { "Guardian Angels": { "Hustler": 53 } })
+        const topKeys = Object.keys(root);
+        const looksLikeCrimeDict = topKeys.some(k => KNOWN_CRIME_TIERS[k.trim().toLowerCase()] !== undefined);
+        if (looksLikeCrimeDict && viewerUser?.id) {
+          if (ingestMemberCrimes(viewerUser.id, root)) memberCount++;
+        } else {
+          // Case 2: Faction map keyed by user ID (e.g. { "12345": { cpr: { ... } } } or { "12345": { "Guardian Angels": { ... } } })
+          Object.entries(root).forEach(([uidKey, userVal]) => {
+            const uid = Number(uidKey);
+            if (!uid || !userVal || typeof userVal !== 'object') return;
+            const crimesMap = (userVal.cpr && typeof userVal.cpr === 'object')
+              ? userVal.cpr
+              : ((userVal.crimes && typeof userVal.crimes === 'object') ? userVal.crimes : userVal);
+            if (ingestMemberCrimes(uid, crimesMap)) memberCount++;
+          });
+        }
 
         saveDB();
         renderAll();
