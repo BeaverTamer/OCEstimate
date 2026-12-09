@@ -505,7 +505,7 @@
           </div>
           <div class="btn-row">
             <button type="button" class="btn-ghost" id="fbLoadBtn" onclick="loadFromFirebase()">Reload Board</button>
-            <button type="button" class="btn-primary" id="fbPublishBtn" onclick="publishToFirebase()">Publish to Firebase</button>
+            <button type="button" class="btn-primary" id="fbPublishBtn" onclick="publishToFirebase()">Publish Now</button>
           </div>
         </div>
 
@@ -534,7 +534,7 @@
 
         <div class="note-line">
           <span><strong>Security:</strong> Torn API keys stay strictly in your local browser storage and are never sent to Firebase or GitHub.</span>
-          <span class="muted">Connected directly to the Razers shared OC Firebase board.</span>
+          <span class="muted">Auto-publishes automatically after every sync, skill scan, or CPR import.</span>
         </div>
       </div>
     </section>
@@ -804,26 +804,39 @@
       };
     }
 
-    async function publishToFirebase() {
+    let autoPublishTimer = null;
+    function scheduleAutoPublish(reason = 'auto-sync') {
+      if (autoPublishTimer) clearTimeout(autoPublishTimer);
+      autoPublishTimer = setTimeout(() => {
+        publishToFirebase({ silent: true, reason });
+      }, 600);
+    }
+
+    async function publishToFirebase(opts = {}) {
+      const silent = Boolean(opts.silent);
       const btn = document.getElementById('fbPublishBtn');
       try {
         const endpoint = getFirebaseEndpoint();
         const base = normalizeFirebaseBaseUrl(document.getElementById('fbUrl').value);
         const board = sanitizeBoardId(document.getElementById('fbBoard').value);
         localStorage.setItem(FB_CFG_STORE, JSON.stringify({ url: base, board }));
-        btn.disabled = true;
-        notify(`Publishing board "${board}" to Firebase...`);
+        if (btn) btn.disabled = true;
+        if (!silent) notify(`Publishing board "${board}" to Firebase...`);
         const res = await fetch(endpoint, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(getSharedPayload())
         });
         if (!res.ok) throw new Error(`Firebase write failed (${res.status}). Check RTDB rules.`);
-        notify(`Published board "${board}" to Firebase. Members on GitHub Pages can now load it.`);
+        if (!silent) {
+          notify(`Published board "${board}" to Firebase. Members on GitHub Pages can now load it.`);
+        } else {
+          notify(`Synced & auto-published board "${board}" to Firebase.`);
+        }
       } catch (e) {
         notify(`Firebase publish error: ${e.message}`, true);
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -1184,7 +1197,8 @@
 
         saveDB();
         renderAll();
-        notify(`Synced ${db.ceOrder.length} members and ${db.activeCrimes.length} active OCs. Click "Publish to Firebase" to share.`);
+        scheduleAutoPublish('faction-sync');
+        notify(`Synced ${db.ceOrder.length} members and ${db.activeCrimes.length} active OCs. Auto-publishing to Firebase...`);
       } catch (e) {
         notify(`Sync error: ${e.message}`, true);
       } finally {
@@ -1213,7 +1227,8 @@
         }
         saveDB();
         renderAll();
-        notify('Crime skill scan complete!');
+        scheduleAutoPublish('skill-scan');
+        notify('Crime skill scan complete! Auto-publishing to Firebase...');
       } catch (e) {
         notify(`Scan stopped: ${e.message}`, true);
       } finally {
@@ -1250,7 +1265,8 @@
         document.getElementById('personalKey').value = '';
         saveDB();
         renderAll();
-        notify(`Imported ${imported} open-seat CPRs for ${uname}.`);
+        scheduleAutoPublish('personal-cprs');
+        notify(`Imported ${imported} open-seat CPRs for ${uname}. Auto-publishing to Firebase...`);
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
       } finally {
@@ -1474,7 +1490,8 @@
           db = { ...db, ...data };
           saveDB();
           renderAll();
-          notify('Database imported.');
+          scheduleAutoPublish('import-db');
+          notify('Database imported. Auto-publishing to Firebase...');
         } catch (err) {
           notify(`Import error: ${err.message}`, true);
         }
