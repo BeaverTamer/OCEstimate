@@ -1733,16 +1733,6 @@
           }
         }
 
-        return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong> <span class="muted" title="Weighted OC Estimate">w:${wEst}%</span></span>`;
-          }).join('') : '<span class="muted">No observed slots yet</span>';
-        } else {
-          const info = getMultiFactorCpr(uid, roleFilter);
-          const wEst = getWeightedOcEstimate(uid, roleFilter, info);
-          const tornTag = info
-            ? `<span class="badge ${info.est ? 'est' : getBadge(info.val)}">${info.est ? '~' : ''}${info.val}%</span>`
-            : '<span class="muted">No Torn est</span>';
-          cprCell = `${tornTag} <span class="badge info" title="Weighted OC Estimate">W: ${wEst}%</span>`;
-        }
 
         return `
           <tr>
