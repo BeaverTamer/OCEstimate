@@ -723,127 +723,119 @@
     async function syncTornStatsCpr(opts = {}) {
       if (isSyncingTornStats) return;
       const rawKey = document.getElementById('tornStatsKey').value.trim();
-      if (!rawKey) {
-        if (!opts.background) notify('Enter a Torn Stats API key first.', true);
-        return;
-      }
-      if (!/^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
-        if (!opts.background) notify('Torn Stats API key format looks invalid.', true);
+      const mgmtKey = document.getElementById('apiKey')?.value?.trim() || '';
+      const persKey = document.getElementById('personalKey')?.value?.trim() || '';
+
+      if (!rawKey && !mgmtKey && !persKey) {
+        if (!opts.background) notify('Enter a Torn Stats key or Torn API key first.', true);
         return;
       }
 
       isSyncingTornStats = true;
       const btn = document.getElementById('tornStatsBtn');
       btn.disabled = true;
-      if (!opts.background) notify('Syncing CPRs from Torn Stats...');
+      if (!opts.background) notify('Syncing CPR data...');
+
+      if (!db.cprHistory) db.cprHistory = {};
+      if (!db.crimeTiers) db.crimeTiers = {};
+      let updatedCount = 0;
+      const touchedMembers = new Set();
+      let ts404 = false;
+
+      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats') => {
+        const rateVal = typeof rawRate === 'object' && rawRate !== null
+          ? Number(rawRate.cpr ?? rawRate.pass_rate ?? rawRate.checkpoint_pass_rate ?? rawRate.rate ?? rawRate.value)
+          : Number(rawRate);
+        if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
+        const crimeName = matchCanonicalCrimeName(rawCrime);
+        const roleName = matchCanonicalRoleName(crimeName, rawRole);
+        if (!crimeName || !roleName) return;
+        const tier = resolveCrimeTier(crimeName);
+        if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+        const rk = `${crimeName} :: ${roleName}`;
+        db.cprHistory[uid][rk] = {
+          cpr: Math.round(rateVal),
+          crime: crimeName,
+          difficulty: tier,
+          updated: Date.now(),
+          source: sourceName
+        };
+        updatedCount++;
+        touchedMembers.add(uid);
+      };
+
+      const ingestMemberMap = (container) => {
+        if (!container || typeof container !== 'object') return;
+        Object.entries(container).forEach(([uidKey, userVal]) => {
+          const uid = Number(uidKey);
+          if (!uid || !userVal || typeof userVal !== 'object') return;
+          const crimesMap = (userVal.cpr && typeof userVal.cpr === 'object')
+            ? userVal.cpr
+            : ((userVal.crimes && typeof userVal.crimes === 'object') ? userVal.crimes : userVal);
+          Object.entries(crimesMap).forEach(([cName, rolesObj]) => {
+            if (!rolesObj || typeof rolesObj !== 'object') return;
+            Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(uid, cName, rName, rVal, 'tornstats'));
+          });
+        });
+      };
 
       try {
-        const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
-        let factionJson = null;
-        let personalJson = null;
-        let lastErr = '';
-
-        const fRes = await fetch(`${base}/faction/cpr`);
-        if (fRes.ok) {
-          const j = await fRes.json();
-          if (j && j.status !== false && !j.error) {
-            factionJson = j;
-          } else {
-            lastErr = j?.message || j?.error || 'Faction CPR permission denied';
-          }
-        } else {
-          lastErr = `HTTP ${fRes.status}`;
-        }
-
-        // Also check personal crime_pass_rates/show if faction endpoint is restricted or to include personal rates
-        try {
-          const pRes = await fetch(`${base}/crime_pass_rates/show`);
-          if (pRes.ok) {
-            const pj = await pRes.json();
-            if (pj && pj.status !== false && !pj.error) {
-              personalJson = pj;
-            }
-          }
-        } catch (e) {}
-
-        if (!factionJson && !personalJson) {
-          throw new Error(lastErr || 'Unable to fetch CPRs from Torn Stats.');
-        }
-
-        if (!db.cprHistory) db.cprHistory = {};
-        let updatedCount = 0;
-        const touchedMembers = new Set();
-
-        const recordRate = (uid, rawCrime, rawRole, rawRate) => {
-          const rateVal = typeof rawRate === 'object' && rawRate !== null
-            ? Number(rawRate.cpr ?? rawRate.pass_rate ?? rawRate.rate ?? rawRate.value)
-            : Number(rawRate);
-          if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
-          const crimeName = matchCanonicalCrimeName(rawCrime);
-          const roleName = matchCanonicalRoleName(crimeName, rawRole);
-          if (!crimeName || !roleName) return;
-          const tier = resolveCrimeTier(crimeName);
-          if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-          const rk = `${crimeName} :: ${roleName}`;
-          db.cprHistory[uid][rk] = {
-            cpr: Math.round(rateVal),
-            crime: crimeName,
-            difficulty: tier,
-            updated: Date.now(),
-            source: 'tornstats'
-          };
-          updatedCount++;
-          touchedMembers.add(uid);
-        };
-
-        const ingestMemberMap = (container) => {
-          if (!container || typeof container !== 'object') return;
-          Object.entries(container).forEach(([uidKey, userVal]) => {
-            const uid = Number(uidKey);
-            if (!uid || !userVal || typeof userVal !== 'object') return;
-            const crimesMap = (userVal.cpr && typeof userVal.cpr === 'object')
-              ? userVal.cpr
-              : ((userVal.crimes && typeof userVal.crimes === 'object') ? userVal.crimes : userVal);
-            Object.entries(crimesMap).forEach(([cName, rolesObj]) => {
-              if (!rolesObj || typeof rolesObj !== 'object') return;
-              Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(uid, cName, rName, rVal));
-            });
-          });
-        };
-
-        if (factionJson) {
-          const fRoot = factionJson.cpr || factionJson.faction?.cpr || factionJson.members || factionJson;
-          ingestMemberMap(fRoot);
-        }
-
-        if (personalJson) {
-          const pRoot = personalJson.cpr || personalJson.crime_pass_rates || personalJson.crimes || personalJson;
-          const pUid = Number(personalJson.user_id || personalJson.player_id || viewerUser?.id || 0);
-          if (pUid && pRoot && typeof pRoot === 'object') {
-            const firstVal = Object.values(pRoot)[0];
-            if (firstVal && typeof firstVal === 'object' && !Array.isArray(firstVal)) {
-              const nestedKeys = Object.keys(firstVal);
-              if (nestedKeys.some(k => KNOWN_CRIME_TIERS[k.trim().toLowerCase()] !== undefined)) {
-                ingestMemberMap(pRoot);
-              } else {
-                Object.entries(pRoot).forEach(([cName, rolesObj]) => {
-                  if (!rolesObj || typeof rolesObj !== 'object') return;
-                  Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(pUid, cName, rName, rVal));
-                });
+        if (rawKey && /^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
+          const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
+          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show', 'faction/crimes'];
+          for (const ep of tsEndpoints) {
+            try {
+              const res = await fetch(`${base}/${ep}`);
+              if (res.status === 404) {
+                ts404 = true;
+                continue;
               }
-            }
+              if (!res.ok) continue;
+              const j = await res.json();
+              if (!j || j.status === false || j.error) continue;
+              const root = j.cpr || j.crime_pass_rates || j.crimes || j.faction?.cpr || j;
+              if (root && typeof root === 'object') {
+                ingestMemberMap(root);
+              }
+            } catch (e) {}
           }
+        }
+
+        // Also pull any live checkpoint_pass_rate values from Torn v2 faction crimes if a Torn key is present
+        const tornKey = /^[A-Za-z0-9]{10,32}$/.test(mgmtKey) ? mgmtKey : (/^[A-Za-z0-9]{10,32}$/.test(persKey) ? persKey : '');
+        if (tornKey) {
+          try {
+            const cRes = await fetch(`${buildTornUrl('v2/faction/crimes', tornKey)}&cat=available`).then(r => r.json());
+            if (!cRes.error && Array.isArray(cRes.crimes)) {
+              cRes.crimes.forEach(c => {
+                if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
+                (c.slots || []).forEach(s => {
+                  const uid = s.user?.id;
+                  const rate = s.checkpoint_pass_rate;
+                  if (uid && typeof rate === 'number' && rate > 0) {
+                    recordRate(uid, c.name, s.position, rate, 'active');
+                  }
+                });
+              });
+            }
+          } catch (e) {}
         }
 
         saveDB();
         renderAll();
-        scheduleFirebaseSave();
-        if (!opts.background) {
-          const scopeLabel = factionJson ? 'faction' : 'personal';
-          notify(`Synced ${updatedCount} Torn Stats ${scopeLabel} CPR(s) across ${touchedMembers.size} member(s) and saved to board.`);
+        if (updatedCount > 0) {
+          scheduleFirebaseSave();
         }
-      } catch (e) {
-        notify(`Torn Stats error: ${e.message}`, true);
+
+        if (!opts.background) {
+          if (updatedCount > 0) {
+            notify(`Synced ${updatedCount} CPR rate(s) across ${touchedMembers.size} member(s) and saved to board.`);
+          } else if (ts404) {
+            notify('Torn Stats v2 CPR endpoints returned 404 for this key/endpoint; board kept existing data without error.');
+          } else {
+            notify('No new CPR rates returned; board kept existing data.');
+          }
+        }
       } finally {
         btn.disabled = false;
         isSyncingTornStats = false;
