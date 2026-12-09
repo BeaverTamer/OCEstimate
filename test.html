@@ -162,10 +162,10 @@
     }
 
     .control-panel {
-      margin-top: 18px;
+      margin-top: 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .control-panel.collapsed .panel-body { display: none; }
@@ -179,7 +179,7 @@
     }
 
     .panel-title {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--primary);
       text-transform: uppercase;
@@ -189,9 +189,9 @@
     .panel-body {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       border-top: 1px solid var(--border);
-      padding-top: 12px;
+      padding-top: 10px;
     }
 
     .control-row {
@@ -222,7 +222,6 @@
     }
 
     input[type="password"] { flex: 1; min-width: 180px; }
-    input[type="text"].fb-url { flex: 1; min-width: 220px; }
     input[type="number"] { width: 64px; text-align: center; }
 
     .check-label {
@@ -234,17 +233,8 @@
       cursor: pointer;
     }
 
-    .note-line {
-      font-size: 12px;
-      color: var(--text-muted);
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
     .status-bar {
-      margin-top: 14px;
+      margin-top: 12px;
       padding: 10px 15px;
       border-radius: 8px;
       background: rgba(56, 189, 248, 0.08);
@@ -257,7 +247,7 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 12px;
-      margin: 18px 0;
+      margin: 16px 0;
     }
 
     .kpi-title {
@@ -278,7 +268,7 @@
       padding: 5px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       width: fit-content;
       flex-wrap: wrap;
     }
@@ -404,16 +394,6 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
-    .disclaimer-note {
-      font-size: 12px;
-      color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-    }
-
     .table-box { padding: 0; overflow-x: auto; margin-bottom: 36px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
 
@@ -474,11 +454,11 @@
         <div class="brand-icon">OC</div>
         <div>
           <h1>Razers OC 2.0 Command Center</h1>
-          <p>GitHub Pages Front End &bull; Dedicated Firebase RTDB &bull; Last Joined OC &bull; Join Links</p>
+          <p>Background Firebase Sync &bull; Zero Stored API Keys</p>
         </div>
       </div>
       <div class="btn-row">
-        <button type="button" class="btn-ghost" onclick="loadFromFirebase()">Refresh Board</button>
+        <button type="button" class="btn-ghost" onclick="loadFromFirebase()">Refresh</button>
         <button type="button" class="btn-ghost" onclick="exportDB()">Export</button>
         <label class="btn-ghost file-btn">
           Import
@@ -492,54 +472,33 @@
   <main class="container">
     <section id="controlPanel" class="card control-panel">
       <div class="panel-header">
-        <span class="panel-title">Firebase Connection &amp; Faction Sync Controls</span>
+        <span class="panel-title">Background Sync (Keys Kept in Memory Only &mdash; Never Saved)</span>
         <button type="button" class="btn-ghost" id="togglePanelBtn" onclick="toggleControlPanel()">Collapse</button>
       </div>
 
       <div class="panel-body">
-        <input type="hidden" id="fbUrl" value="https://ocestimate-426f8-default-rtdb.firebaseio.com" />
-        <input type="hidden" id="fbBoard" value="razers" />
         <div class="control-row">
           <div class="input-wrap">
-            <span class="muted" style="font-size: 12px;">Shared Firebase DB: <code>ocestimate-426f8-default-rtdb.firebaseio.com</code> (Board: <code>razers</code>)</span>
+            <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Faction Crime/Mgmt Key (memory only, auto-syncs &amp; saves to DB)..." oninput="queueBackgroundFactionSync()" />
           </div>
           <div class="btn-row">
-            <button type="button" class="btn-ghost" id="fbLoadBtn" onclick="loadFromFirebase()">Reload Board</button>
-            <button type="button" class="btn-primary" id="fbPublishBtn" onclick="publishToFirebase()">Publish Now</button>
+            <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll({ background: false })">Sync Now</button>
+            <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Skills</button>
           </div>
         </div>
 
-        <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 12px;">
+        <div class="control-row">
           <div class="input-wrap">
-            <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Faction Crime/Management API Key (local browser only)..." />
-            <label class="check-label">
-              <input type="checkbox" id="saveKeyCheck" /> Remember Key
-            </label>
-            <button type="button" class="btn-ghost" onclick="clearSavedKey()">Forget</button>
+            <input type="password" id="personalKey" autocomplete="off" spellcheck="false" placeholder="Optional Personal Key (memory only, auto-imports &amp; saves to DB)..." oninput="queueBackgroundPersonalSync()" />
           </div>
           <div class="btn-row">
-            <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll()">1. Full Faction Sync</button>
-            <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">2. Scan Crime Skills</button>
+            <button type="button" class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs({ background: false })">Import Open CPRs</button>
           </div>
-        </div>
-
-        <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 12px;">
-          <div class="input-wrap">
-            <input type="password" id="personalKey" autocomplete="off" spellcheck="false" placeholder="Optional: Personal API Key to import visible open-seat CPRs..." />
-          </div>
-          <div class="btn-row">
-            <button type="button" class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">+ Import Open-Seat CPRs</button>
-          </div>
-        </div>
-
-        <div class="note-line">
-          <span><strong>Security:</strong> Torn API keys stay strictly in your local browser storage and are never sent to Firebase or GitHub.</span>
-          <span class="muted">Auto-publishes automatically after every sync, skill scan, or CPR import.</span>
         </div>
       </div>
     </section>
 
-    <div id="statusBox" class="status-bar">Ready. Loading shared Razers OC board...</div>
+    <div id="statusBox" class="status-bar">Loading Razers OC board...</div>
 
     <section class="kpi-grid">
       <div class="card">
@@ -584,11 +543,8 @@
           </select>
         </div>
       </div>
-      <div class="disclaimer-note">
-        Clicking <strong>Join OC &nearr;</strong> opens Torn's Organized Crimes tab in a new tab so you can join the slot in-game.
-      </div>
       <div id="crimesGrid" class="crimes-grid">
-        <p class="muted">Load the shared Firebase board or run a faction sync to view OCs.</p>
+        <p class="muted">Loading OCs...</p>
       </div>
     </section>
 
@@ -601,9 +557,6 @@
           </select>
           <input type="text" id="searchBox" placeholder="Search member..." oninput="renderRoster()" />
         </div>
-      </div>
-      <div class="disclaimer-note">
-        <strong>Last Joined OC:</strong> Elapsed time since the latest observed OC join/crime timestamp in synced data (<em>&mdash;</em> if none recorded yet).
       </div>
       <div class="card table-box">
         <table>
@@ -667,22 +620,27 @@
       </div>
 
       <div id="optGrid" class="crimes-grid">
-        <p class="muted">Load the shared Firebase board or run a faction sync first.</p>
+        <p class="muted">Loading optimizer...</p>
       </div>
     </section>
   </main>
 
   <script>
-    const DEFAULT_FIREBASE_URL = 'https://ocestimate-426f8-default-rtdb.firebaseio.com';
-    const DEFAULT_BOARD_ID = 'razers';
+    const FIREBASE_BASE_URL = 'https://ocestimate-426f8-default-rtdb.firebaseio.com';
+    const BOARD_ID = 'razers';
+    const FIREBASE_ENDPOINT = `${FIREBASE_BASE_URL}/oc2_boards/${BOARD_ID}.json`;
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
-    const KEY_STORE = 'razers_oc2_local_apikey';
-    const FB_CFG_STORE = 'razers_oc2_gh_fb_cfg';
     const MAX_PROCESSED_IDS = 1500;
     const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
     const TORN_API_ORIGIN = 'https://api.torn.com/';
     const TORN_OC_PAGE_URL = 'https://www.torn.com/factions.php?step=your#/tab=crimes';
+
+    // Purge any legacy stored API keys on load so no keys are ever stored
+    try {
+      localStorage.removeItem('razers_oc2_local_apikey');
+      localStorage.removeItem('razers_oc2_gh_fb_cfg');
+    } catch (e) {}
 
     const KNOWN_CRIME_TIERS = {
       'pet project': 1, 'cash me if you can': 2, 'best of the lot': 2,
@@ -727,6 +685,12 @@
       };
     })();
 
+    let factionAutoTimer = null;
+    let personalAutoTimer = null;
+    let publishTimer = null;
+    let isSyncingFaction = false;
+    let isSyncingPersonal = false;
+
     function toggleControlPanel() {
       const panel = document.getElementById('controlPanel');
       const btn = document.getElementById('togglePanelBtn');
@@ -765,31 +729,6 @@
       return url.toString();
     }
 
-    function normalizeFirebaseBaseUrl(rawUrl) {
-      const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
-      if (!trimmed) return '';
-      const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'https:') {
-        throw new Error('Firebase Realtime Database URL must start with https://');
-      }
-      if (!parsed.hostname.endsWith('.firebaseio.com') && !parsed.hostname.endsWith('.firebasedatabase.app')) {
-        throw new Error('Enter a valid Firebase Realtime Database URL (*.firebaseio.com or *.firebasedatabase.app).');
-      }
-      return parsed.origin;
-    }
-
-    function sanitizeBoardId(rawId) {
-      const cleaned = String(rawId || DEFAULT_BOARD_ID).trim().replace(/[^A-Za-z0-9_-]/g, '');
-      return cleaned || DEFAULT_BOARD_ID;
-    }
-
-    function getFirebaseEndpoint() {
-      const base = normalizeFirebaseBaseUrl(document.getElementById('fbUrl').value);
-      if (!base) throw new Error('Enter your dedicated OC Firebase Realtime Database URL first.');
-      const board = sanitizeBoardId(document.getElementById('fbBoard').value);
-      return `${base}/oc2_boards/${encodeURIComponent(board)}.json`;
-    }
-
     function getSharedPayload() {
       return {
         updatedAt: Date.now(),
@@ -804,56 +743,34 @@
       };
     }
 
-    let autoPublishTimer = null;
-    function scheduleAutoPublish(reason = 'auto-sync') {
-      if (autoPublishTimer) clearTimeout(autoPublishTimer);
-      autoPublishTimer = setTimeout(() => {
-        publishToFirebase({ silent: true, reason });
-      }, 600);
+    function scheduleFirebaseSave() {
+      if (publishTimer) clearTimeout(publishTimer);
+      publishTimer = setTimeout(() => {
+        pushToFirebaseBackground();
+      }, 450);
     }
 
-    async function publishToFirebase(opts = {}) {
-      const silent = Boolean(opts.silent);
-      const btn = document.getElementById('fbPublishBtn');
+    async function pushToFirebaseBackground() {
       try {
-        const endpoint = getFirebaseEndpoint();
-        const base = normalizeFirebaseBaseUrl(document.getElementById('fbUrl').value);
-        const board = sanitizeBoardId(document.getElementById('fbBoard').value);
-        localStorage.setItem(FB_CFG_STORE, JSON.stringify({ url: base, board }));
-        if (btn) btn.disabled = true;
-        if (!silent) notify(`Publishing board "${board}" to Firebase...`);
-        const res = await fetch(endpoint, {
+        const res = await fetch(FIREBASE_ENDPOINT, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(getSharedPayload())
         });
-        if (!res.ok) throw new Error(`Firebase write failed (${res.status}). Check RTDB rules.`);
-        if (!silent) {
-          notify(`Published board "${board}" to Firebase. Members on GitHub Pages can now load it.`);
-        } else {
-          notify(`Synced & auto-published board "${board}" to Firebase.`);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        notify(`Saved board "${BOARD_ID}" to Firebase (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).`);
       } catch (e) {
-        notify(`Firebase publish error: ${e.message}`, true);
-      } finally {
-        if (btn) btn.disabled = false;
+        notify(`Background Firebase save failed: ${e.message}`, true);
       }
     }
 
     async function loadFromFirebase() {
-      const btn = document.getElementById('fbLoadBtn');
       try {
-        const endpoint = getFirebaseEndpoint();
-        const base = normalizeFirebaseBaseUrl(document.getElementById('fbUrl').value);
-        const board = sanitizeBoardId(document.getElementById('fbBoard').value);
-        localStorage.setItem(FB_CFG_STORE, JSON.stringify({ url: base, board }));
-        btn.disabled = true;
-        notify(`Loading board "${board}" from Firebase...`);
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error(`Firebase read failed (${res.status}).`);
+        const res = await fetch(FIREBASE_ENDPOINT);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const remote = await res.json();
         if (!remote || typeof remote !== 'object') {
-          return notify(`Connected to "${board}", but no data has been published yet.`);
+          return notify(`Connected to "${BOARD_ID}" (empty board).`);
         }
         db.members = remote.members || db.members || {};
         db.ceOrder = Array.isArray(remote.ceOrder) ? remote.ceOrder : (db.ceOrder || []);
@@ -865,13 +782,29 @@
         db.activeCrimes = Array.isArray(remote.activeCrimes) ? remote.activeCrimes : (db.activeCrimes || []);
         saveDB();
         renderAll();
-        const syncedWhen = remote.updatedAt ? ` (updated ${formatElapsedSince(remote.updatedAt)})` : '';
-        notify(`Loaded shared board "${board}": ${db.ceOrder.length} members, ${db.activeCrimes.length} active OCs${syncedWhen}.`);
+        const syncedWhen = remote.updatedAt ? ` &bull; updated ${formatElapsedSince(remote.updatedAt)}` : '';
+        notify(`Loaded "${BOARD_ID}": ${db.ceOrder.length} members, ${db.activeCrimes.length} active OCs${syncedWhen}.`);
       } catch (e) {
         notify(`Firebase load error: ${e.message}`, true);
-      } finally {
-        btn.disabled = false;
       }
+    }
+
+    function queueBackgroundFactionSync() {
+      if (factionAutoTimer) clearTimeout(factionAutoTimer);
+      const raw = document.getElementById('apiKey').value.trim();
+      if (!/^[A-Za-z0-9]{10,32}$/.test(raw)) return;
+      factionAutoTimer = setTimeout(() => {
+        syncFactionAll({ background: true });
+      }, 750);
+    }
+
+    function queueBackgroundPersonalSync() {
+      if (personalAutoTimer) clearTimeout(personalAutoTimer);
+      const raw = document.getElementById('personalKey').value.trim();
+      if (!/^[A-Za-z0-9]{10,32}$/.test(raw)) return;
+      personalAutoTimer = setTimeout(() => {
+        syncPersonalOpenCprs({ background: true });
+      }, 750);
     }
 
     function recordLastJoined(uid, timestampMs, crimeName = '', position = '') {
@@ -902,27 +835,14 @@
       return remHours > 0 ? `${days}d ${remHours}h ago` : `${days}d ago`;
     }
 
-    function clearSavedKey() {
-      localStorage.removeItem(KEY_STORE);
-      document.getElementById('apiKey').value = '';
-      document.getElementById('saveKeyCheck').checked = false;
-      notify('Saved API key cleared from this browser.');
-    }
-
     window.addEventListener('DOMContentLoaded', () => {
-      const k = localStorage.getItem(KEY_STORE);
-      if (k) {
-        document.getElementById('apiKey').value = k;
-        document.getElementById('saveKeyCheck').checked = true;
-      }
-      const initialUrl = DEFAULT_FIREBASE_URL;
-      const initialBoard = DEFAULT_BOARD_ID;
-      document.getElementById('fbBoard').value = initialBoard;
-      if (initialUrl) {
-        document.getElementById('fbUrl').value = initialUrl;
-        loadFromFirebase();
-      }
+      loadFromFirebase();
       renderAll();
+      setInterval(() => {
+        if (!document.hidden && !isSyncingFaction && !isSyncingPersonal) {
+          loadFromFirebase();
+        }
+      }, 60000);
     });
 
     function notify(msg, err = false) {
@@ -1114,16 +1034,22 @@
       return null;
     }
 
-    async function syncFactionAll() {
+    async function syncFactionAll(opts = {}) {
+      if (isSyncingFaction) return;
       let key = '';
-      try { key = sanitizeApiKey(document.getElementById('apiKey').value); } catch (e) { return notify(e.message, true); }
-      if (!key) return notify('Enter a faction crime/management API key first.', true);
-      if (document.getElementById('saveKeyCheck').checked) localStorage.setItem(KEY_STORE, key);
-      else localStorage.removeItem(KEY_STORE);
+      try { key = sanitizeApiKey(document.getElementById('apiKey').value); } catch (e) {
+        if (!opts.background) notify(e.message, true);
+        return;
+      }
+      if (!key) {
+        if (!opts.background) notify('Enter a faction crime/management key first.', true);
+        return;
+      }
 
+      isSyncingFaction = true;
       const btn = document.getElementById('syncBtn');
       btn.disabled = true;
-      notify('Syncing roster, CE order, active OCs, and completed OC history...');
+      if (!opts.background) notify('Syncing faction data in background...');
       try {
         const [mRes, ceRes, availRes, compRes] = await Promise.all([
           fetch(buildTornUrl('v2/faction/members', key)).then(r => r.json()),
@@ -1197,25 +1123,26 @@
 
         saveDB();
         renderAll();
-        scheduleAutoPublish('faction-sync');
-        notify(`Synced ${db.ceOrder.length} members and ${db.activeCrimes.length} active OCs. Auto-publishing to Firebase...`);
+        scheduleFirebaseSave();
+        if (!opts.background) notify(`Synced ${db.ceOrder.length} members and ${db.activeCrimes.length} active OCs. Saving to DB...`);
       } catch (e) {
         notify(`Sync error: ${e.message}`, true);
       } finally {
         btn.disabled = false;
+        isSyncingFaction = false;
       }
     }
 
     async function scanSkills() {
       let key = '';
       try { key = sanitizeApiKey(document.getElementById('apiKey').value); } catch (e) { return notify(e.message, true); }
-      if (!key || !db.ceOrder.length) return notify('Run Full Faction Sync first.', true);
+      if (!key || !db.ceOrder.length) return notify('Enter a faction key and sync first.', true);
       const btn = document.getElementById('scanBtn');
       btn.disabled = true;
       try {
         let i = 0;
         for (const uid of db.ceOrder) {
-          notify(`Scanning crime skill stats (${++i}/${db.ceOrder.length})...`);
+          notify(`Scanning crime skills (${++i}/${db.ceOrder.length})...`);
           const res = await fetch(`${buildTornUrl(`v2/user/${encodeURIComponent(uid)}/personalstats`, key)}&cat=crimes`).then(r => r.json());
           if (res.error) throw new Error(res.error.error || 'API Error');
           if (res.personalstats?.crimes && db.members[uid]) {
@@ -1227,8 +1154,8 @@
         }
         saveDB();
         renderAll();
-        scheduleAutoPublish('skill-scan');
-        notify('Crime skill scan complete! Auto-publishing to Firebase...');
+        scheduleFirebaseSave();
+        notify('Skill scan complete. Saving to DB...');
       } catch (e) {
         notify(`Scan stopped: ${e.message}`, true);
       } finally {
@@ -1236,10 +1163,18 @@
       }
     }
 
-    async function syncPersonalOpenCprs() {
+    async function syncPersonalOpenCprs(opts = {}) {
+      if (isSyncingPersonal) return;
       let pKey = '';
-      try { pKey = sanitizeApiKey(document.getElementById('personalKey').value); } catch (e) { return notify(e.message, true); }
-      if (!pKey) return notify('Enter a personal API key first.', true);
+      try { pKey = sanitizeApiKey(document.getElementById('personalKey').value); } catch (e) {
+        if (!opts.background) notify(e.message, true);
+        return;
+      }
+      if (!pKey) {
+        if (!opts.background) notify('Enter a personal API key first.', true);
+        return;
+      }
+      isSyncingPersonal = true;
       const btn = document.getElementById('personalSyncBtn');
       btn.disabled = true;
       try {
@@ -1265,12 +1200,13 @@
         document.getElementById('personalKey').value = '';
         saveDB();
         renderAll();
-        scheduleAutoPublish('personal-cprs');
-        notify(`Imported ${imported} open-seat CPRs for ${uname}. Auto-publishing to Firebase...`);
+        scheduleFirebaseSave();
+        if (!opts.background) notify(`Imported ${imported} CPRs for ${uname}. Saving to DB...`);
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
       } finally {
         btn.disabled = false;
+        isSyncingPersonal = false;
       }
     }
 
@@ -1402,7 +1338,7 @@
       const grid = document.getElementById('optGrid');
       const total = db.ceOrder.length;
       if (!db.activeCrimes.length || !total) {
-        grid.innerHTML = '<p class="muted">Load the shared Firebase board or run a faction sync first.</p>';
+        grid.innerHTML = '<p class="muted">No open slots to optimize yet.</p>';
         return;
       }
       const mode = document.getElementById('optMode').value;
@@ -1490,8 +1426,8 @@
           db = { ...db, ...data };
           saveDB();
           renderAll();
-          scheduleAutoPublish('import-db');
-          notify('Database imported. Auto-publishing to Firebase...');
+          scheduleFirebaseSave();
+          notify('Database imported. Saving to Firebase...');
         } catch (err) {
           notify(`Import error: ${err.message}`, true);
         }
