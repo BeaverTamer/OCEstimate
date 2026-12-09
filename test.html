@@ -288,15 +288,6 @@
     .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
     .info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
 
-    .run-tag {
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text-muted);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
     .table-box { padding: 0; overflow-x: auto; margin-bottom: 36px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
 
@@ -400,7 +391,7 @@
       <div class="card">
         <span class="kpi-title">Avg Win Odds</span>
         <div class="kpi-num" id="kpiWin">&mdash;</div>
-        <div class="kpi-sub">Multi-slot approximation</div>
+        <div class="kpi-sub">Full-crew retry model</div>
       </div>
     </section>
 
@@ -1045,48 +1036,21 @@
       }
     }
 
-    function findRoleFallbackEntry(uid, crimeName, position) {
-      const hist = db.cprHistory?.[uid] || {};
-      const targetPos = String(position || '').trim().toLowerCase();
-      const targetCrime = String(crimeName || '').trim().toLowerCase();
-      let best = null;
-      for (const [rk, entry] of Object.entries(hist)) {
-        if (!entry || typeof entry.cpr !== 'number' || entry.cpr <= 0) continue;
-        const parts = rk.split('::');
-        const eCrime = String(entry.crime || parts[0] || '').trim().toLowerCase();
-        const ePos = String(parts[1] || parts[0] || '').trim().toLowerCase();
-        if (targetPos && ePos === targetPos) {
-          if (eCrime === targetCrime) return entry;
-          if (!best || (entry.updated || 0) > (best.updated || 0)) best = entry;
-        }
-      }
-      return best;
-    }
-
+    // Only exact Crime :: Role records for this user (no cross-crime guessing)
     function getUserRoleRates(uid, crimeName, position) {
       if (!uid) return null;
       const rk = `${crimeName} :: ${position}`;
       const info = getMultiFactorCpr(uid, rk);
-      const fallback = !info ? findRoleFallbackEntry(uid, crimeName, position) : null;
-      const resolved = info || (fallback ? {
-        val: fallback.cpr,
-        source: fallback.source === 'tornstats' ? 'Stats' : 'Torn',
-        rawSource: fallback.source || '',
-        isFallbackRole: true
-      } : null);
-
-      if (!resolved) return null;
-
+      if (!info) return null;
       return {
-        tornInfo: resolved.rawSource !== 'tornstats' ? resolved : null,
-        tsInfo: resolved.rawSource === 'tornstats' ? resolved : null,
-        anyInfo: resolved
+        tornInfo: info.rawSource !== 'tornstats' ? info : null,
+        tsInfo: info.rawSource === 'tornstats' ? info : null
       };
     }
 
     function getEmpiricalRoleRate(uid, roleKey) {
       const uRec = uid ? db.userRoleOutcomes?.[uid]?.[roleKey] : null;
-      if (uRec && uRec.total >= 1) {
+      if (uRec && uRec.total >= 2) {
         return {
           rate: Math.round((uRec.pass / uRec.total) * 100),
           total: uRec.total,
@@ -1094,78 +1058,45 @@
         };
       }
       const cRec = db.crimeOutcomes?.[roleKey];
-      if (cRec && cRec.total >= 1) {
+      if (cRec && cRec.total >= 2) {
         return {
           rate: Math.round((cRec.pass / cRec.total) * 100),
           total: cRec.total,
           scope: 'faction'
         };
       }
-      // Fallback to role-wide faction outcome if exact crime::role wasn't logged yet
-      const pos = String(roleKey.split('::')[1] || '').trim().toLowerCase();
-      if (pos && db.crimeOutcomes) {
-        let pass = 0, total = 0;
-        for (const [k, rec] of Object.entries(db.crimeOutcomes)) {
-          const kPos = String(k.split('::')[1] || '').trim().toLowerCase();
-          if (kPos === pos && rec && rec.total > 0) {
-            pass += rec.pass || 0;
-            total += rec.total || 0;
-          }
-        }
-        if (total > 0) {
-          return {
-            rate: Math.round((pass / total) * 100),
-            total,
-            scope: 'role'
-          };
-        }
-      }
       return null;
     }
 
+    // Only compute True Rate when all slots are filled and every slot has a known CPR
     function calcTrueCrimeSuccessRate(crime, slots, retries = 2) {
-      const rkList = (slots || []).map(s => `${crime.name} :: ${s.position}`);
-      const cprProbs = (slots || [])
-        .map(s => {
-          const uid = s.user?.id;
-          const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
-          if (direct !== null) return direct / 100;
-          if (uid) {
-            const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
-            if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
-          }
-          return null;
-        });
+      if (!Array.isArray(slots) || !slots.length) return null;
+      const allFilled = slots.every(s => Boolean(s.user?.id));
+      if (!allFilled) return null;
 
-      const empRates = rkList
-        .map(rk => getEmpiricalRoleRate(null, rk))
+      const cprProbs = slots.map(s => {
+        const uid = s.user?.id;
+        const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
+        if (direct !== null) return direct / 100;
+        const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
+        if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
+        return null;
+      });
+
+      if (!cprProbs.every(p => typeof p === 'number')) return null;
+
+      const retryOdds = calcWinOdds(cprProbs, retries);
+      const empRates = slots
+        .map(s => getEmpiricalRoleRate(null, `${crime.name} :: ${s.position}`))
         .filter(Boolean);
 
-      const hasAllCprs = cprProbs.length > 0 && cprProbs.every(p => typeof p === 'number');
-      const retryOdds = hasAllCprs ? calcWinOdds(cprProbs, retries) : null;
-      const empAvg = empRates.length
-        ? empRates.reduce((acc, r) => acc + (r.rate / 100), 0) / empRates.length
-        : null;
-
-      if (retryOdds !== null && empAvg !== null) {
+      if (empRates.length === slots.length) {
+        const empAvg = empRates.reduce((acc, r) => acc + (r.rate / 100), 0) / empRates.length;
         const blended = (retryOdds * 0.65) + (empAvg * 0.35);
-        return { rate: Number((blended * 100).toFixed(1)), basis: 'CPR + Faction History' };
-      }
-      if (retryOdds !== null) {
-        return { rate: Number((retryOdds * 100).toFixed(1)), basis: `${retries} Retries Model` };
-      }
-      if (empAvg !== null) {
-        return { rate: Number((empAvg * 100).toFixed(1)), basis: 'Faction History' };
+        return { rate: Number((blended * 100).toFixed(1)), basis: 'Full Crew CPR + Faction History' };
       }
 
-      // If at least one slot has a CPR, compute a projected retry odds baseline from known slots
-      const knownProbs = cprProbs.filter(p => typeof p === 'number');
-      if (knownProbs.length > 0) {
-        const proj = calcWinOdds(knownProbs, retries);
-        return { rate: Number((proj * 100).toFixed(1)), basis: `${knownProbs.length}/${slots.length} Slots Known (${retries} Retries)` };
-      }
-
-      return null;
+      return { rate: Number((retryOdds * 100).toFixed(1)), basis: `Full Crew (${retries} Retries Model)` };
     }
 
     function getMultiFactorCpr(uid, roleKey) {
@@ -1476,9 +1407,7 @@
           if (uid) filledCount++;
           const m = uid ? db.members[uid] : null;
           const rk = `${c.name} :: ${s.position}`;
-          const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
-          const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
-          const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
+          const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})` : (uid ? `ID ${uid}` : 'Open Seat');
           const rawCpr = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
 
           const myRates = (!uid && viewerUser && viewerUser.id) ? getUserRoleRates(viewerUser.id, c.name, s.position) : null;
@@ -1488,13 +1417,11 @@
             rightControls.push(`<a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer" title="Open Torn Organized Crimes tab to join ${escapeHtml(c.name)} (${escapeHtml(s.position)})">Join OC &nearr;</a>`);
             if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number') {
               const tVal = myRates.tornInfo.val;
-              const prefix = myRates.tornInfo.isFallbackRole ? '~Torn ' : 'Torn ';
-              rightControls.push(`<span class="badge ${getBadge(tVal)}">${prefix}${tVal}%</span>`);
+              rightControls.push(`<span class="badge ${getBadge(tVal)}">Torn ${tVal}%</span>`);
             }
             if (myRates?.tsInfo && typeof myRates.tsInfo.val === 'number') {
               const tsVal = myRates.tsInfo.val;
-              const prefix = myRates.tsInfo.isFallbackRole ? '~Stats ' : 'Stats ';
-              rightControls.push(`<span class="badge info">${prefix}${tsVal}%</span>`);
+              rightControls.push(`<span class="badge info">Stats ${tsVal}%</span>`);
             }
           } else if (typeof rawCpr === 'number') {
             rightControls.push(`<span class="badge ${getBadge(rawCpr)}">Torn ${rawCpr}%</span>`);
@@ -1655,10 +1582,7 @@
           const eligible = pool.map(uid => {
             const m = db.members[uid] || { ceRank: 999, name: `ID ${uid}` };
             const band = getMemberTierBand(uid, m.ceRank, total);
-            const info = getMultiFactorCpr(uid, rk) || (() => {
-              const fb = findRoleFallbackEntry(uid, c.name, s.position);
-              return fb ? { val: fb.cpr, rawSource: fb.source || '' } : null;
-            })();
+            const info = getMultiFactorCpr(uid, rk);
             if (!info || typeof info.val !== 'number') return null;
             if (info.val < minCprCutoff) return null;
             const score = mode === 'max_power' ? info.val : (info.val >= targetCpr ? 90 + info.val : 70 + info.val);
