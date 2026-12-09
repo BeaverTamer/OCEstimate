@@ -232,7 +232,7 @@
         <div class="brand-icon">OC</div>
         <div>
           <h1>Razers OC 2.0 Shared Command Center</h1>
-          <p>Direct Torn v2 API Sync &bull; Multi-Slot CPR Capture &bull; Tier-Matched Optimizer</p>
+          <p>Live Torn v2 CPR Capture &bull; Personal Open-Seat Overlay &bull; Tier-Matched Optimizer</p>
         </div>
       </div>
       <div class="btn-row">
@@ -250,7 +250,7 @@
     <section class="card control-panel">
       <div class="control-row">
         <div class="input-wrap">
-          <input type="password" id="apiKey" placeholder="Faction Limited Access API Key (Required for Roster, CE & Faction Crimes)..." />
+          <input type="password" id="apiKey" placeholder="Faction Limited Access API Key (Roster, CE & Faction OCs)..." />
           <label class="check-label">
             <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
           </label>
@@ -263,16 +263,16 @@
 
       <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 14px;">
         <div class="input-wrap">
-          <input type="password" id="personalKey" placeholder="Member Personal API Key (Minimal/Limited) -> Captures YOUR exact Torn CPRs for every open slot..." />
+          <input type="password" id="personalKey" placeholder="Your Personal API Key (Minimal/Limited) -> Shows YOUR exact Torn CPRs on every Open Seat..." />
         </div>
         <div class="btn-row">
           <button class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">Check My Rates</button>
-          <button class="btn-ghost" onclick="document.getElementById('personalKey').value=''">Clear User</button>
+          <button class="btn-ghost" onclick="clearPersonalUser()">Clear User</button>
         </div>
       </div>
     </section>
 
-    <div id="statusBox" class="status-bar">Ready. Paste your Faction API Key and click Sync (or paste a Member Key and click Check My Rates).</div>
+    <div id="statusBox" class="status-bar">Ready. Paste your Faction API Key and click Sync (and optionally paste your Personal Key and click Check My Rates).</div>
 
     <section class="kpi-grid">
       <div class="card">
@@ -305,7 +305,10 @@
 
     <section id="tabCrimes" class="tab-pane active">
       <div class="section-bar">
-        <h2>Active &amp; Planning Scenarios</h2>
+        <div>
+          <h2>Active &amp; Planning Scenarios</h2>
+          <p class="muted" id="viewerCaption" style="font-size:12px;">Showing slotted members' verified CPRs. Open seats show empty unless you click "Check My Rates" above.</p>
+        </div>
         <div class="btn-row">
           <label class="muted" style="font-size:13px;">Retries:</label>
           <select id="retrySelect" onchange="renderAll()">
@@ -399,8 +402,9 @@
   </main>
 
   <script>
-    const DB_KEY = 'razers_oc2_shared_db_v1';
+    const DB_KEY = 'razers_oc2_shared_db_v2';
     const KEY_STORE = 'razers_oc2_faction_key';
+    const PERSONAL_KEY_STORE = 'razers_oc2_personal_key';
 
     const KNOWN_CRIME_TIERS = {
       'pet project': 1,
@@ -458,7 +462,8 @@
         crimeTiers: {},
         roleRunCounts: {},
         processedCrimeIds: [],
-        activeCrimes: []
+        activeCrimes: [],
+        viewerUser: null // { id, name } when personal key is checked
       };
     })();
 
@@ -470,12 +475,17 @@
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      const k = localStorage.getItem(KEY_STORE);
-      if (k) {
-        document.getElementById('apiKey').value = k;
-        // Auto-sync immediately if key is remembered so it never hangs on "Loading..."
-        syncFactionAll();
+    window.addEventListener('DOMContentLoaded', async () => {
+      const fk = localStorage.getItem(KEY_STORE);
+      const pk = localStorage.getItem(PERSONAL_KEY_STORE);
+      if (fk) document.getElementById('apiKey').value = fk;
+      if (pk) document.getElementById('personalKey').value = pk;
+
+      if (fk) {
+        await syncFactionAll();
+        if (pk) await syncPersonalOpenCprs();
+      } else if (pk) {
+        await syncPersonalOpenCprs();
       } else {
         renderAll();
       }
@@ -495,17 +505,12 @@
       document.getElementById(id).classList.add('active');
     }
 
-    // Safe Torn API v2 GET helper with explicit HTTP + JSON error reporting
     async function tornGet(pathWithParams) {
       const url = `https://api.torn.com/v2/${pathWithParams}`;
       const res = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} from Torn API`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status} from Torn API`);
       const data = await res.json();
-      if (data && data.error) {
-        throw new Error(`Torn API Error ${data.error.code || ''}: ${data.error.error}`);
-      }
+      if (data && data.error) throw new Error(`Torn API Error ${data.error.code || ''}: ${data.error.error}`);
       return data;
     }
 
@@ -596,7 +601,6 @@
       return score > 0 ? score : (m.totalSkill || 0);
     }
 
-    // Main Faction Sync: fetches members, crimeexp, available OCs, and completed OCs
     async function syncFactionAll() {
       const key = document.getElementById('apiKey').value.trim();
       if (!key) {
@@ -613,8 +617,6 @@
 
       try {
         const k = encodeURIComponent(key);
-
-        // Fetch core endpoints individually so a permission restriction on one (e.g. crimeexp) doesn't crash the whole board
         const mRes = await tornGet(`faction/members?key=${k}`);
         const availRes = await tornGet(`faction/crimes?cat=available&key=${k}`);
 
@@ -629,9 +631,7 @@
         let compRes = { crimes: [] };
         try {
           compRes = await tornGet(`faction/crimes?cat=completed&limit=50&key=${k}`);
-        } catch (compErr) {
-          console.warn('Completed crimes fetch skipped:', compErr);
-        }
+        } catch (compErr) {}
 
         const validIds = new Set();
         const memberList = Array.isArray(mRes.members) ? mRes.members : Object.values(mRes.members || {});
@@ -667,15 +667,13 @@
             const uid = s.user?.id;
             if (!uid) return;
             const rk = `${c.name} :: ${s.position}`;
-            if (db.members[uid]) {
-              db.members[uid].lastOc = `${c.name} (${s.position})`;
-            }
+            if (db.members[uid]) db.members[uid].lastOc = `${c.name} (${s.position})`;
             if (isNew) {
               if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
               db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
               if (db.members[uid]) db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
             }
-            if (typeof s.checkpoint_pass_rate === 'number') {
+            if (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               db.cprHistory[uid][rk] = {
                 cpr: s.checkpoint_pass_rate,
@@ -697,10 +695,8 @@
           (c.slots || []).forEach(s => {
             const uid = s.user?.id;
             const cpr = s.checkpoint_pass_rate;
-            if (uid && db.members[uid]) {
-              db.members[uid].lastOc = `${c.name} (${s.position})`;
-            }
-            if (uid && typeof cpr === 'number') {
+            if (uid && db.members[uid]) db.members[uid].lastOc = `${c.name} (${s.position})`;
+            if (uid && typeof cpr === 'number' && cpr > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${s.position}`;
               db.cprHistory[uid][rk] = {
@@ -717,7 +713,7 @@
 
         saveDB();
         renderAll();
-        notify(`Synced ${db.activeCrimes.length} active OCs, ${db.ceOrder.length} members, and ${logged} live slot CPRs.${ceWarning}`);
+        notify(`Synced ${db.activeCrimes.length} active OCs, ${db.ceOrder.length} members, and ${logged} slotted CPRs.${ceWarning}`);
       } catch (e) {
         renderAll();
         notify(`Sync Failed: ${e.message}`, true);
@@ -757,14 +753,15 @@
       }
     }
 
-    // Personal Key Sync: calls /v2/user/organizedcrimes (and /v2/faction/crimes fallback) to capture the user's exact CPRs for EVERY open slot!
+    // Personal Key Sync: fetches user's exact CPRs for ALL open seats across active OCs
     async function syncPersonalOpenCprs() {
       const pKey = document.getElementById('personalKey').value.trim();
-      if (!pKey) return notify('Paste a member personal API key first.', true);
+      if (!pKey) return notify('Paste your Personal API Key first.', true);
 
+      localStorage.setItem(PERSONAL_KEY_STORE, pKey);
       const btn = document.getElementById('personalSyncBtn');
       btn.disabled = true;
-      notify('Fetching member profile & personal OC pass rates...');
+      notify('Fetching your exact Torn CPRs across all open OC seats...');
 
       try {
         const k = encodeURIComponent(pKey);
@@ -773,48 +770,49 @@
         const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
         if (!uid) throw new Error('Could not resolve player ID from personal key.');
 
+        db.viewerUser = { id: uid, name: uname };
         if (!db.members[uid]) db.members[uid] = { id: uid, name: uname, status: 'Okay', totalOcRuns: 0 };
 
-        // Try /v2/faction/crimes?cat=available with the personal key (Torn v2 injects the key owner's CPR into every empty slot!)
         let crimesList = [];
         try {
           const fcRes = await tornGet(`faction/crimes?cat=available&key=${k}`);
           crimesList = fcRes.crimes || [];
         } catch (e) {
-          // Fallback to /v2/user/organizedcrimes if faction/crimes is restricted
           const ucRes = await tornGet(`user/organizedcrimes?key=${k}`);
           crimesList = ucRes.organizedcrimes || ucRes.crimes || [];
+        }
+
+        // If faction activeCrimes wasn't loaded yet, populate it from personal key response
+        if (!db.activeCrimes.length && crimesList.length) {
+          db.activeCrimes = crimesList;
         }
 
         let importedCount = 0;
         crimesList.forEach(c => {
           if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
-            // Torn v2 populates checkpoint_pass_rate on empty slots specifically for the API key owner,
-            // and on occupied slots if s.user.id === uid
-            const isOwnerSlot = s.user?.id === uid;
-            const isEmptySlotWithRate = !s.user && typeof s.checkpoint_pass_rate === 'number';
-            if (isOwnerSlot || isEmptySlotWithRate) {
-              const cpr = s.checkpoint_pass_rate;
-              if (typeof cpr === 'number') {
-                if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-                const rk = `${c.name} :: ${s.position}`;
-                db.cprHistory[uid][rk] = {
-                  cpr,
-                  crime: c.name,
-                  difficulty: c.difficulty,
-                  updated: Date.now(),
-                  source: 'personal'
-                };
-                importedCount++;
-              }
+            const cpr = s.checkpoint_pass_rate;
+            // In Torn API v2, calling /faction/crimes?cat=available with a personal key populates
+            // checkpoint_pass_rate on empty slots with that personal key owner's exact pass rate!
+            if (typeof cpr === 'number' && cpr > 0) {
+              const targetUid = s.user?.id || uid;
+              if (!db.cprHistory[targetUid]) db.cprHistory[targetUid] = {};
+              const rk = `${c.name} :: ${s.position}`;
+              db.cprHistory[targetUid][rk] = {
+                cpr,
+                crime: c.name,
+                difficulty: c.difficulty,
+                updated: Date.now(),
+                source: s.user?.id ? 'active' : 'personal'
+              };
+              if (!s.user?.id) importedCount++;
             }
           });
         });
 
         saveDB();
         renderAll();
-        notify(`Imported ${importedCount} exact Torn CPRs across open/active seats for ${uname}!`);
+        notify(`Loaded ${importedCount} exact open-seat CPRs for ${uname}! Open seats now display your personal pass rate.`);
       } catch (e) {
         notify(`Check My Rates Failed: ${e.message}`, true);
       } finally {
@@ -822,10 +820,19 @@
       }
     }
 
+    function clearPersonalUser() {
+      document.getElementById('personalKey').value = '';
+      localStorage.removeItem(PERSONAL_KEY_STORE);
+      db.viewerUser = null;
+      saveDB();
+      renderAll();
+      notify('Cleared personal viewer overlay.');
+    }
+
     function getMultiFactorCpr(uid, roleKey) {
       const exact = db.cprHistory[uid]?.[roleKey]?.cpr;
       const runs = db.roleRunCounts[uid]?.[roleKey] || 0;
-      if (typeof exact === 'number') return { val: exact, est: false, runs };
+      if (typeof exact === 'number' && exact > 0) return { val: exact, est: false, runs };
 
       const idx = db.ceOrder.indexOf(Number(uid));
       if (idx === -1) return null;
@@ -835,14 +842,14 @@
       for (let i = idx - 1; i >= 0; i--) {
         const anchorId = db.ceOrder[i];
         const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
-        if (typeof v === 'number') { up = { d: idx - i, v, id: anchorId }; break; }
+        if (typeof v === 'number' && v > 0) { up = { d: idx - i, v, id: anchorId }; break; }
       }
 
       let down = null;
       for (let i = idx + 1; i < db.ceOrder.length; i++) {
         const anchorId = db.ceOrder[i];
         const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
-        if (typeof v === 'number') { down = { d: i - idx, v, id: anchorId }; break; }
+        if (typeof v === 'number' && v > 0) { down = { d: i - idx, v, id: anchorId }; break; }
       }
 
       if (!up && !down) return null;
@@ -896,7 +903,10 @@
       const fullOdds = [];
       db.activeCrimes.forEach(c => {
         const slots = c.slots || [];
-        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number').map(v => v / 100);
+        // Only calculate win odds for crimes whose slots actually have occupied members with CPR > 0
+        const probs = slots
+          .filter(s => s.user && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0)
+          .map(s => s.checkpoint_pass_rate / 100);
         if (slots.length && probs.length === slots.length) {
           fullOdds.push(calcWinOdds(probs, retries) * 100);
         }
@@ -904,6 +914,13 @@
       document.getElementById('kpiWin').textContent = fullOdds.length
         ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%`
         : '\u2014';
+
+      const caption = document.getElementById('viewerCaption');
+      if (db.viewerUser) {
+        caption.innerHTML = `Overlaying <strong>${db.viewerUser.name}</strong>'s exact personal Torn CPRs on open seats.`;
+      } else {
+        caption.textContent = 'Showing slotted members\' verified CPRs. Open seats show empty unless you click "Check My Rates" above.';
+      }
 
       renderCrimes();
       renderRoster();
@@ -921,27 +938,37 @@
 
       grid.innerHTML = db.activeCrimes.map(c => {
         const slots = c.slots || [];
-        const probs = [];
+        const filledProbs = [];
         const rows = slots.map(s => {
           const uid = s.user?.id;
           const m = uid ? db.members[uid] : null;
           const rk = `${c.name} :: ${s.position}`;
           const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
           const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
-          const label = m ? `${m.name} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
           const cpr = s.checkpoint_pass_rate;
-          if (typeof cpr === 'number') probs.push(cpr / 100);
 
-          const badge = typeof cpr === 'number'
-            ? `<span class="badge ${getBadge(cpr)}">${cpr}%</span>`
-            : `<span class="badge warn">Empty</span>`;
-
-          return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${label}</span>${badge}</li>`;
+          if (uid) {
+            // Slotted member
+            const label = m ? `${m.name} (#${m.ceRank || '?'})${runTag}` : `ID ${uid}`;
+            if (typeof cpr === 'number' && cpr > 0) {
+              filledProbs.push(cpr / 100);
+              return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${label}</span><span class="badge ${getBadge(cpr)}">${cpr}%</span></li>`;
+            }
+            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${label}</span><span class="badge info">Slotted</span></li>`;
+          } else {
+            // Open seat: check if personal viewer user has an exact Torn CPR recorded for this seat!
+            const viewerCpr = db.viewerUser ? db.cprHistory[db.viewerUser.id]?.[rk]?.cpr : null;
+            if (typeof viewerCpr === 'number' && viewerCpr > 0) {
+              return `<li class="slot-row"><span><span class="slot-role">${s.position}</span><span class="muted">Open Seat</span></span><span class="badge ${getBadge(viewerCpr)}">You: ${viewerCpr}%</span></li>`;
+            }
+            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span><span class="muted">Open Seat</span></span><span class="badge warn">Open</span></li>`;
+          }
         }).join('');
 
-        let headerBadge = `<span class="badge warn">${c.status || 'Recruiting'}</span>`;
-        if (slots.length && probs.length === slots.length) {
-          const pct = (calcWinOdds(probs, retries) * 100).toFixed(1);
+        // Do NOT show "Win Odds: 0.0%" for recruiting crimes with empty seats!
+        let headerBadge = `<span class="badge warn">Recruiting (${filledProbs.length}/${slots.length})</span>`;
+        if (slots.length > 0 && filledProbs.length === slots.length) {
+          const pct = (calcWinOdds(filledProbs, retries) * 100).toFixed(1);
           headerBadge = `<span class="badge ${getBadge(Number(pct))}">Win Odds: ${pct}%</span>`;
         }
 
@@ -1166,7 +1193,7 @@
     function resetDB() {
       if (!confirm('Clear all saved CPR history and faction data?')) return;
       localStorage.removeItem(DB_KEY);
-      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [] };
+      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [], viewerUser: null };
       renderAll();
       notify('Local database cleared.');
     }
