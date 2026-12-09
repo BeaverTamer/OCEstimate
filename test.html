@@ -785,25 +785,25 @@
         touchedMembers.add(uid);
       };
 
-      const walkRatesRecursive = (node, uidCtx = 0, crimeCtx = '', roleCtx = '') => {
+      const walkRatesRecursive = (node, uidCtx = 0, crimeCtx = '', roleCtx = '', sourceName = 'tornstats') => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) {
           node.forEach(item => {
             if (!item || typeof item !== 'object') return;
-            const itemUid = Number(item.user_id || item.player_id || item.id || uidCtx) || uidCtx;
-            const itemCrime = item.crime || item.crime_name || item.name || crimeCtx;
-            const itemRole = item.position || item.role || item.slot || roleCtx;
+            const itemUid = Number(item.user_id || item.player_id || item.id || item.member_id || uidCtx) || uidCtx;
+            const itemCrime = item.crime || item.crime_name || item.oc_name || item.name || crimeCtx;
+            const itemRole = item.position || item.role || item.slot || item.oc_position || roleCtx;
             const directRate = extractNumericRate(item);
             if (itemUid && itemCrime && itemRole && Number.isFinite(directRate)) {
-              recordRate(itemUid, itemCrime, itemRole, directRate, 'tornstats');
+              recordRate(itemUid, itemCrime, itemRole, directRate, sourceName);
             }
-            walkRatesRecursive(item, itemUid, itemCrime, itemRole);
+            walkRatesRecursive(item, itemUid, itemCrime, itemRole, sourceName);
           });
           return;
         }
 
         Object.entries(node).forEach(([k, v]) => {
-          if (['status', 'message', 'error', 'timestamp', 'updated_at'].includes(k)) return;
+          if (['status', 'message', 'error', 'timestamp', 'updated_at', 'age'].includes(k)) return;
           const numericKeyUid = /^\d{2,10}$/.test(k) ? Number(k) : 0;
           const nextUid = numericKeyUid || uidCtx;
           const nextCrime = (!numericKeyUid && !crimeCtx && typeof v === 'object' && v !== null) ? k : crimeCtx;
@@ -811,20 +811,24 @@
 
           const directRate = extractNumericRate(v);
           if (nextUid && nextCrime && nextRole && Number.isFinite(directRate)) {
-            recordRate(nextUid, nextCrime, nextRole, directRate, 'tornstats');
+            recordRate(nextUid, nextCrime, nextRole, directRate, sourceName);
           } else if (v && typeof v === 'object') {
-            walkRatesRecursive(v, nextUid, nextCrime, nextRole);
+            walkRatesRecursive(v, nextUid, nextCrime, nextRole, sourceName);
           }
         });
       };
 
       try {
         if (rawKey && /^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
-          const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
-          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show'];
-          for (const ep of tsEndpoints) {
+          const tsTargets = [
+            { url: `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}/faction/cpr`, label: 'v2/faction/cpr' },
+            { url: `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}/crime_pass_rates/show`, label: 'v2/crime_pass_rates/show' },
+            { url: `https://www.tornstats.com/api/v1/${encodeURIComponent(rawKey)}/crime_pass_rates`, label: 'v1/crime_pass_rates' },
+            { url: `https://www.tornstats.com/api/v1/${encodeURIComponent(rawKey)}/crimes`, label: 'v1/crimes' }
+          ];
+          for (const target of tsTargets) {
             try {
-              const res = await fetch(`${base}/${ep}`);
+              const res = await fetch(target.url);
               if (res.status === 404) {
                 ts404 = true;
                 continue;
@@ -832,9 +836,9 @@
               if (!res.ok) continue;
               const j = await res.json();
               if (!j || j.status === false || j.error) continue;
-              endpointsHit.push(ep);
-              const fallbackUid = Number(j.user_id || j.player_id || viewerUser?.id || 0) || 0;
-              walkRatesRecursive(j, fallbackUid, '', '');
+              endpointsHit.push(target.label);
+              const fallbackUid = Number(j.user_id || j.player_id || j.id || viewerUser?.id || 0) || 0;
+              walkRatesRecursive(j, fallbackUid, '', '', 'tornstats');
             } catch (e) {}
           }
         }
@@ -850,7 +854,7 @@
                 continue;
               }
               if (Array.isArray(cRes?.crimes)) {
-                endpointsHit.push(`crimes(${cat})`);
+                endpointsHit.push(`torn:crimes(${cat})`);
                 const srcTag = cat === 'completed' ? 'completed' : 'active';
                 cRes.crimes.forEach(c => {
                   if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
@@ -881,14 +885,16 @@
         }
 
         if (!opts.background) {
-          if (errors.length && !updatedCount) {
-            notify(`CPR sync issue (${errors.join(' | ')}); kept existing board data.`, true);
-          } else if (updatedCount > 0) {
+          if (updatedCount > 0) {
             notify(`Synced ${updatedCount} CPR entry/entries across ${touchedMembers.size} member(s) via [${endpointsHit.join(', ')}].`);
-          } else if (ts404 && !endpointsHit.length) {
-            notify('Torn Stats v2 CPR endpoints returned 404; kept existing board data.');
+          } else if (endpointsHit.length) {
+            notify(`Checked [${endpointsHit.join(', ')}]; 0 new/changed CPR entries.`);
+          } else if (errors.length) {
+            notify(`CPR sync issue (${errors.join(' | ')}); kept existing board data.`, true);
+          } else if (ts404) {
+            notify('Torn Stats CPR endpoints returned 404; kept existing board data.');
           } else {
-            notify(`Checked [${endpointsHit.join(', ') || 'none'}]; 0 new/changed CPR entries.`);
+            notify('No CPR data returned from sync endpoints; kept existing board data.');
           }
         }
       } finally {
