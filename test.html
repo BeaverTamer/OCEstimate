@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
+  <meta name="referrer" content="no-referrer" />
   <title>Torn OC 2.0 Command Center &amp; Empirical Tier Predictor</title>
   <style>
     :root {
@@ -223,6 +225,16 @@
       gap: 6px;
       white-space: nowrap;
       cursor: pointer;
+    }
+
+    .security-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .status-bar {
@@ -543,24 +555,30 @@
     <section class="card control-panel">
       <div class="control-row">
         <div class="input-wrap">
-          <input type="password" id="apiKey" placeholder="Faction Limited Access API Key (Leader / Co-Leader)..." />
+          <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Faction Limited Access API Key (Leader / Co-Leader)..." />
           <label class="check-label">
-            <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
+            <input type="checkbox" id="saveKeyCheck" /> Remember Key (Local Only)
           </label>
+          <button type="button" class="btn-ghost" id="clearKeyBtn" onclick="clearSavedKey()" title="Clear saved API key">Forget Key</button>
         </div>
         <div class="btn-row">
-          <button class="btn-primary" id="syncBtn" onclick="syncFactionAll()">1. Full Faction Sync (Active + History)</button>
-          <button class="btn-accent" id="scanBtn" onclick="scanSkills()">2. Scan Role-Specific Crime Skills</button>
+          <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll()">1. Full Faction Sync (Active + History)</button>
+          <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">2. Scan Role-Specific Crime Skills</button>
         </div>
       </div>
 
       <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 14px;">
         <div class="input-wrap">
-          <input type="password" id="personalKey" placeholder="Optional: Member Personal API Key (Imports that member's visible CPRs for ALL open seats)..." />
+          <input type="password" id="personalKey" autocomplete="off" spellcheck="false" placeholder="Optional: Member Personal API Key (Imports that member's visible CPRs for ALL open seats)..." />
         </div>
         <div class="btn-row">
-          <button class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">+ Import Member Open-Seat CPRs</button>
+          <button type="button" class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">+ Import Member Open-Seat CPRs</button>
         </div>
+      </div>
+
+      <div class="security-note">
+        <span>All API calls go directly from your browser over HTTPS to <code>api.torn.com</code>; keys are never included in exported DB files.</span>
+        <span class="muted">On shared/public computers, leave "Remember Key" unchecked.</span>
       </div>
     </section>
 
@@ -591,9 +609,9 @@
     </section>
 
     <nav class="nav-tabs">
-      <button class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
-      <button class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
-      <button class="nav-tab" onclick="openTab('tabOpt', this)">Tier-Matched Seat Optimizer</button>
+      <button type="button" class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
+      <button type="button" class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
+      <button type="button" class="nav-tab" onclick="openTab('tabOpt', this)">Tier-Matched Seat Optimizer</button>
     </nav>
 
     <section id="tabCrimes" class="tab-pane active">
@@ -701,6 +719,8 @@
     const DB_KEY = 'torn_oc2_multifactor_db_v4';
     const KEY_STORE = 'torn_oc2_glass_apikey';
     const MAX_PROCESSED_IDS = 1500;
+    const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+    const TORN_API_ORIGIN = 'https://api.torn.com/';
 
     const KNOWN_CRIME_TIERS = {
       'pet project': 1,
@@ -780,9 +800,37 @@
         .replace(/'/g, '&#39;');
     }
 
+    function sanitizeApiKey(rawKey) {
+      const cleaned = String(rawKey || '').trim();
+      if (!cleaned) return '';
+      if (!/^[A-Za-z0-9]{10,32}$/.test(cleaned)) {
+        throw new Error('API key format looks invalid (expected 10-32 alphanumeric characters).');
+      }
+      return cleaned;
+    }
+
+    function buildTornUrl(path, apiKey) {
+      const url = new URL(path.replace(/^\/+/, ''), TORN_API_ORIGIN);
+      url.searchParams.set('key', apiKey);
+      return url.toString();
+    }
+
+    function clearSavedKey() {
+      localStorage.removeItem(KEY_STORE);
+      document.getElementById('apiKey').value = '';
+      document.getElementById('saveKeyCheck').checked = false;
+      notify('Saved API key cleared from this browser.');
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       const k = localStorage.getItem(KEY_STORE);
-      if (k) document.getElementById('apiKey').value = k;
+      const saveCb = document.getElementById('saveKeyCheck');
+      if (k) {
+        document.getElementById('apiKey').value = k;
+        saveCb.checked = true;
+      } else {
+        saveCb.checked = false;
+      }
       renderAll();
     });
 
@@ -938,8 +986,6 @@
       return 0;
     }
 
-    // Cross-crime role anchor: estimates member's CPR for `roleKey` from their own verified CPR
-    // in the same position (e.g., "Hacker", "Driver", "Techie") on another crime tier.
     function getCrossCrimeSelfAnchor(uid, targetCrimeName, targetRoleName) {
       const hist = db.cprHistory[uid];
       if (!hist || !targetRoleName) return null;
@@ -960,9 +1006,9 @@
         const entryTier = resolveCrimeTier(entryCrime, entry.difficulty);
         if (typeof entryTier !== 'number') continue;
 
-        const tierGap = entryTier - targetTier; // positive = proven on harder crime
+        const tierGap = entryTier - targetTier;
         const absGap = Math.abs(tierGap);
-        if (absGap > 3) continue; // keep tier transfer realistic
+        if (absGap > 3) continue;
 
         if (!bestMatch || absGap < bestMatch.absGap || (absGap === bestMatch.absGap && (entry.updated || 0) > (bestMatch.updated || 0))) {
           bestMatch = {
@@ -978,7 +1024,6 @@
 
       if (!bestMatch) return null;
 
-      // Each tier step shifts CPR by ~6.5% (slightly less upward than downward for safety)
       const shift = bestMatch.tierGap >= 0
         ? bestMatch.tierGap * 6.0
         : bestMatch.tierGap * 7.0;
@@ -991,7 +1036,12 @@
     }
 
     async function syncFactionAll() {
-      const key = document.getElementById('apiKey').value.trim();
+      let key = '';
+      try {
+        key = sanitizeApiKey(document.getElementById('apiKey').value);
+      } catch (e) {
+        return notify(e.message, true);
+      }
       if (!key) return notify('Enter a Limited Access Faction API Key first.', true);
 
       if (document.getElementById('saveKeyCheck').checked) localStorage.setItem(KEY_STORE, key);
@@ -1003,10 +1053,10 @@
 
       try {
         const [mRes, ceRes, availRes, compRes] = await Promise.all([
-          fetch(`https://api.torn.com/v2/faction/members?key=${encodeURIComponent(key)}`).then(r => r.json()),
-          fetch(`https://api.torn.com/v2/faction/crimeexp?key=${encodeURIComponent(key)}`).then(r => r.json()),
-          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(key)}`).then(r => r.json()),
-          fetch(`https://api.torn.com/v2/faction/crimes?cat=completed&key=${encodeURIComponent(key)}`).then(r => r.json())
+          fetch(buildTornUrl('v2/faction/members', key)).then(r => r.json()),
+          fetch(buildTornUrl('v2/faction/crimeexp', key)).then(r => r.json()),
+          fetch(`${buildTornUrl('v2/faction/crimes', key)}&cat=available`).then(r => r.json()),
+          fetch(`${buildTornUrl('v2/faction/crimes', key)}&cat=completed`).then(r => r.json())
         ]);
 
         const err = mRes.error || ceRes.error || availRes.error || compRes.error;
@@ -1034,7 +1084,6 @@
         const processedSet = new Set(db.processedCrimeIds || []);
         let newlyProcessed = 0;
 
-        // Sort completed crimes oldest -> newest so newer runs overwrite older CPRs
         const completedList = [...(compRes.crimes || [])].sort((a, b) => {
           const ta = a.executed_at || a.ready_at || a.id || 0;
           const tb = b.executed_at || b.ready_at || b.id || 0;
@@ -1126,7 +1175,12 @@
     }
 
     async function scanSkills() {
-      const key = document.getElementById('apiKey').value.trim();
+      let key = '';
+      try {
+        key = sanitizeApiKey(document.getElementById('apiKey').value);
+      } catch (e) {
+        return notify(e.message, true);
+      }
       if (!key || !db.ceOrder.length) return notify('Run Full Faction Sync first.', true);
 
       const btn = document.getElementById('scanBtn');
@@ -1135,7 +1189,8 @@
         let i = 0;
         for (const uid of db.ceOrder) {
           notify(`Scanning public Crimes 2.0 category stats (${++i}/${db.ceOrder.length})...`);
-          const res = await fetchWithRateRetry(`https://api.torn.com/v2/user/${uid}/personalstats?cat=crimes&key=${encodeURIComponent(key)}`);
+          const url = `${buildTornUrl(`v2/user/${encodeURIComponent(uid)}/personalstats`, key)}&cat=crimes`;
+          const res = await fetchWithRateRetry(url);
           if (res.error) throw new Error(res.error.error || 'API Error during scan');
           if (res.personalstats?.crimes) {
             const cObj = res.personalstats.crimes;
@@ -1158,7 +1213,12 @@
     }
 
     async function syncPersonalOpenCprs() {
-      const pKey = document.getElementById('personalKey').value.trim();
+      let pKey = '';
+      try {
+        pKey = sanitizeApiKey(document.getElementById('personalKey').value);
+      } catch (e) {
+        return notify(e.message, true);
+      }
       if (!pKey) return notify('Paste a member personal API key first.', true);
 
       const btn = document.getElementById('personalSyncBtn');
@@ -1167,8 +1227,8 @@
 
       try {
         const [uRes, cRes] = await Promise.all([
-          fetch(`https://api.torn.com/v2/user?key=${encodeURIComponent(pKey)}`).then(r => r.json()),
-          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(pKey)}`).then(r => r.json())
+          fetch(buildTornUrl('v2/user', pKey)).then(r => r.json()),
+          fetch(`${buildTornUrl('v2/faction/crimes', pKey)}&cat=available`).then(r => r.json())
         ]);
 
         const err = uRes.error || cRes.error;
@@ -1226,10 +1286,8 @@
       const crimeName = (crimePart || '').trim();
       const roleName = (rolePart || roleKey).trim();
 
-      // 1) Check member's own verified CPR in the same role on a different crime tier
       const selfCross = getCrossCrimeSelfAnchor(uid, crimeName, roleName);
 
-      // 2) Check CE neighbors on this exact crime+role using damped rank distance
       const idx = db.ceOrder.indexOf(Number(uid));
       let neighborEst = null;
       let neighborSource = '';
@@ -1658,34 +1716,65 @@
     }
 
     function exportDB() {
-      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const safeExport = {
+        exportedAt: new Date().toISOString(),
+        schemaVersion: 4,
+        members: db.members || {},
+        ceOrder: db.ceOrder || [],
+        cprHistory: db.cprHistory || {},
+        crimeTiers: db.crimeTiers || {},
+        roleRunCounts: db.roleRunCounts || {},
+        processedCrimeIds: db.processedCrimeIds || [],
+        activeCrimes: db.activeCrimes || []
+      };
+      const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `torn-oc2-empirical-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function importDB(e) {
-      const file = e.target.files[0];
+      const file = e.target.files?.[0];
+      e.target.value = '';
       if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        return notify('Import file exceeds the 5 MB safety limit.', true);
+      }
       const r = new FileReader();
       r.onload = ev => {
         try {
           const data = JSON.parse(ev.target.result);
-          if (!data.cprHistory) throw new Error('Invalid DB file.');
+          if (!data || typeof data !== 'object' || Array.isArray(data) || !data.cprHistory || typeof data.cprHistory !== 'object') {
+            throw new Error('Invalid DB file structure.');
+          }
           Object.entries(data.cprHistory).forEach(([uid, roles]) => {
+            if (!/^\d+$/.test(String(uid)) || !roles || typeof roles !== 'object') return;
             if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
             Object.entries(roles).forEach(([rk, entry]) => {
-              if (!db.cprHistory[uid][rk] || (entry.updated || 0) > (db.cprHistory[uid][rk].updated || 0)) {
-                db.cprHistory[uid][rk] = entry;
+              if (!entry || typeof entry.cpr !== 'number') return;
+              const cleanEntry = {
+                cpr: Math.max(0, Math.min(100, entry.cpr)),
+                crime: String(entry.crime || rk.split('::')[0] || '').slice(0, 100),
+                difficulty: typeof entry.difficulty === 'number' ? entry.difficulty : undefined,
+                updated: typeof entry.updated === 'number' ? entry.updated : Date.now(),
+                source: String(entry.source || 'imported').slice(0, 32)
+              };
+              if (!db.cprHistory[uid][rk] || (cleanEntry.updated || 0) > (db.cprHistory[uid][rk].updated || 0)) {
+                db.cprHistory[uid][rk] = cleanEntry;
               }
             });
           });
-          if (data.roleRunCounts) {
+          if (data.roleRunCounts && typeof data.roleRunCounts === 'object') {
             Object.entries(data.roleRunCounts).forEach(([uid, rMap]) => {
+              if (!/^\d+$/.test(String(uid)) || !rMap || typeof rMap !== 'object') return;
               if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
               Object.entries(rMap).forEach(([rk, cnt]) => {
-                db.roleRunCounts[uid][rk] = Math.max(db.roleRunCounts[uid][rk] || 0, cnt);
+                if (typeof cnt === 'number' && cnt > 0) {
+                  db.roleRunCounts[uid][rk] = Math.max(db.roleRunCounts[uid][rk] || 0, Math.min(100000, Math.floor(cnt)));
+                }
               });
             });
           }
