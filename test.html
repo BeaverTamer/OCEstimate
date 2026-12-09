@@ -1267,15 +1267,19 @@
         const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
         let imported = 0;
         if (!db.crimeTiers) db.crimeTiers = {};
+        const debugSlotCprs = [];
         (cRes.crimes || []).forEach(c => {
           if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
-            // For open slots (!s.user) or slots occupied by the authenticated user,
-            // Torn returns the caller's CPR in checkpoint_pass_rate.
+            const rawRate = s.checkpoint_pass_rate ?? s.pass_rate ?? s.user_pass_rate ?? null;
+            const numRate = typeof rawRate === 'string' ? Number(rawRate) : rawRate;
             const isViewerSlot = s.user?.id === uid;
             const isOpenSlot = !s.user;
-            const cpr = (isViewerSlot || isOpenSlot) && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0
-              ? s.checkpoint_pass_rate
+            if (c.name && c.name.toLowerCase().includes('guardian')) {
+              debugSlotCprs.push(`${s.position}: user=${s.user?.id || 'open'}, cpr=${numRate}`);
+            }
+            const cpr = (isViewerSlot || isOpenSlot) && typeof numRate === 'number' && !Number.isNaN(numRate) && numRate > 0
+              ? numRate
               : null;
             if (typeof cpr === 'number' && cpr > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
@@ -1298,7 +1302,14 @@
         saveDB();
         renderAll();
         scheduleFirebaseSave();
-        if (!opts.background) notify(`Authenticated as ${uname} (ID ${uid}) — showing your Torn & Weighted rates across OCs (${imported} CPRs synced).`);
+        const detail = debugSlotCprs.length ? ` [${debugSlotCprs.join(', ')}]` : '';
+        if (!opts.background) {
+          if (imported > 0) {
+            notify(`Authenticated as ${uname} (ID ${uid}) — synced ${imported} exact CPRs.${detail}`);
+          } else {
+            notify(`Authenticated as ${uname} (ID ${uid}) — Torn API returned no open-seat CPRs (0/null); showing estimates where available.${detail}`);
+          }
+        }
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
       } finally {
