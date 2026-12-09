@@ -3,103 +3,520 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Torn OC 2.0 Command Center & CE Optimizer</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Torn OC 2.0 Command Center</title>
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-gradient: radial-gradient(circle at 15% 15%, #162238 0%, #090d16 55%);
+      --glass: rgba(20, 27, 42, 0.78);
+      --glass-hover: rgba(30, 41, 64, 0.9);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-glow: rgba(56, 189, 248, 0.45);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --accent: #a855f7;
+      --good: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-base);
+      background-image: var(--bg-gradient);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: rgba(13, 18, 30, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .topbar-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Buttons & Inputs */
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button, .file-btn {
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.55);
+    }
+
+    .btn-accent {
+      background: linear-gradient(135deg, #a855f7, #7e22ce);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(126, 34, 206, 0.35);
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(168, 85, 247, 0.55);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.26);
+    }
+
+    /* Glass Cards */
+    .card {
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .control-panel {
+      margin-top: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: 1;
+      min-width: 280px;
+    }
+
+    input[type="password"], input[type="text"], select {
+      background: rgba(9, 13, 22, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="password"] { flex: 1; }
+    input:focus, select:focus { border-color: var(--primary); }
+
+    .check-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .status-bar {
+      margin-top: 14px;
+      padding: 11px 16px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border-left: 3px solid var(--primary);
+      font-size: 13px;
+      color: #e0f2fe;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin: 22px 0;
+    }
+
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      opacity: 0.7;
+    }
+
+    .kpi-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-num {
+      font-size: 28px;
+      font-weight: 800;
+      margin-top: 6px;
+      letter-spacing: -0.02em;
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      background: rgba(15, 21, 35, 0.75);
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 24px;
+      width: fit-content;
+      flex-wrap: wrap;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .nav-tab:hover { color: var(--text-main); }
+
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--primary);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; animation: fadeIn 0.25s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .section-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-bar h2 { font-size: 18px; font-weight: 700; }
+
+    /* Crime Cards */
+    .crimes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 18px;
+      padding-bottom: 40px;
+    }
+
+    .crime-card {
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .crime-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-glow);
+    }
+
+    .crime-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .crime-name { font-size: 16px; font-weight: 700; }
+    .crime-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .slot-list { list-style: none; }
+
+    .slot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 13px;
+    }
+
+    .slot-row:last-child { border-bottom: none; }
+
+    .slot-role {
+      color: var(--primary);
+      font-weight: 600;
+      margin-right: 6px;
+    }
+
+    /* Badges */
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .good { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .est { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px dashed rgba(168, 85, 247, 0.55); }
+
+    /* Table */
+    .table-box {
+      padding: 0;
+      overflow-x: auto;
+      margin-bottom: 40px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      background: rgba(13, 18, 30, 0.92);
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      vertical-align: middle;
+    }
+
+    tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+    .rank-pill {
+      display: inline-block;
+      min-width: 34px;
+      text-align: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .role-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin: 2px 4px 2px 0;
+      font-size: 12px;
+    }
+
+    .muted { color: var(--text-muted); }
+  </style>
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <div>
-        <h1>Torn OC 2.0 Command Center</h1>
-        <p class="subtitle">True Win Probability, Historical CPR Memory & CE Rank Interpolator</p>
+      <div class="brand">
+        <div class="brand-icon">OC</div>
+        <div>
+          <h1>Torn OC 2.0 Command Center</h1>
+          <p>True Win Probability &bull; Historical CPR Memory &bull; CE Rank Interpolator</p>
+        </div>
       </div>
-      <div class="db-actions">
-        <button class="btn-secondary" onclick="exportDatabase()">Export DB (.json)</button>
-        <label class="btn-secondary file-label">
+      <div class="btn-row">
+        <button class="btn-ghost" onclick="exportDB()">Export DB</button>
+        <label class="btn-ghost file-btn">
           Import DB
-          <input type="file" id="importFile" accept=".json" onchange="importDatabase(event)" hidden />
+          <input type="file" id="importInput" accept=".json" onchange="importDB(event)" hidden />
         </label>
-        <button class="btn-danger" onclick="clearDatabase()">Reset DB</button>
+        <button class="btn-danger" onclick="resetDB()">Reset</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- API Connection Bar -->
-    <section class="card control-bar">
-      <div class="input-group">
+    <section class="card control-panel">
+      <div class="input-wrap">
         <input type="password" id="apiKey" placeholder="Paste Limited Access Faction API Key..." />
-        <label class="checkbox-label">
-          <input type="checkbox" id="rememberKey" checked /> Remember Key Locally
+        <label class="check-label">
+          <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
         </label>
       </div>
-      <div class="btn-group">
-        <button class="btn-primary" id="syncBtn" onclick="syncFactionData()">Sync Faction Data</button>
-        <button class="btn-accent" id="scanSkillsBtn" onclick="scanPublicCrimeSkills()">Scan Public Crime Skills</button>
+      <div class="btn-row">
+        <button class="btn-primary" id="syncBtn" onclick="syncData()">Sync Faction OCs</button>
+        <button class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Crime Skills</button>
       </div>
     </section>
 
-    <div id="statusBanner" class="status-banner">Ready. Enter a Limited Access Faction API Key to begin.</div>
+    <div id="statusBox" class="status-bar">Ready. Enter a Limited Access Faction API Key to load live OC 2.0 data.</div>
 
-    <!-- Summary KPIs -->
     <section class="kpi-grid">
-      <div class="card kpi">
-        <span class="kpi-label">Active / Planning OCs</span>
-        <strong class="kpi-val" id="kpiCrimes">0</strong>
+      <div class="card kpi-card">
+        <span class="kpi-title">Active / Planning OCs</span>
+        <div class="kpi-num" id="kpiCrimes">0</div>
       </div>
-      <div class="card kpi">
-        <span class="kpi-label">Tracked Members</span>
-        <strong class="kpi-val" id="kpiMembers">0</strong>
+      <div class="card kpi-card">
+        <span class="kpi-title">Faction Roster</span>
+        <div class="kpi-num" id="kpiMembers">0</div>
       </div>
-      <div class="card kpi">
-        <span class="kpi-label">Logged Role CPRs</span>
-        <strong class="kpi-val" id="kpiRecords">0</strong>
+      <div class="card kpi-card">
+        <span class="kpi-title">Logged Role CPRs</span>
+        <div class="kpi-num" id="kpiLogs">0</div>
       </div>
-      <div class="card kpi">
-        <span class="kpi-label">Avg Team Win Odds</span>
-        <strong class="kpi-val" id="kpiAvgWin">—</strong>
+      <div class="card kpi-card">
+        <span class="kpi-title">Avg Team Win Odds</span>
+        <div class="kpi-num" id="kpiWin">&mdash;</div>
       </div>
     </section>
 
-    <!-- Navigation Tabs -->
-    <nav class="tabs">
-      <button class="tab active" data-tab="crimesTab" onclick="switchTab('crimesTab', this)">Active & Planning OCs</button>
-      <button class="tab" data-tab="rosterTab" onclick="switchTab('rosterTab', this)">True CE & Role Matrix</button>
-      <button class="tab" data-tab="optimizerTab" onclick="switchTab('optimizerTab', this)">Auto-Seat Optimizer</button>
+    <nav class="nav-tabs">
+      <button class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
+      <button class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
+      <button class="nav-tab" onclick="openTab('tabOpt', this)">Auto-Seat Optimizer</button>
     </nav>
 
-    <!-- Tab 1: Active Crimes -->
-    <section id="crimesTab" class="tab-content active">
-      <div class="section-header">
-        <h2>Active & Planning Scenarios</h2>
-        <div class="filter-group">
-          <label>Assumed Crew Retries:
-            <select id="retryCount" onchange="renderAll()">
-              <option value="0">0 Retries (Strict)</option>
-              <option value="1">1 Retry</option>
-              <option value="2" selected>2 Retries (Standard)</option>
-              <option value="3">3 Retries</option>
-            </select>
-          </label>
+    <section id="tabCrimes" class="tab-pane active">
+      <div class="section-bar">
+        <h2>Active &amp; Planning Scenarios</h2>
+        <div class="btn-row" style="align-items:center;">
+          <label class="muted" style="font-size:13px;">Assumed Retries:</label>
+          <select id="retrySelect" onchange="renderAll()">
+            <option value="0">0 Retries (Strict)</option>
+            <option value="1">1 Retry</option>
+            <option value="2" selected>2 Retries (Standard)</option>
+            <option value="3">3 Retries</option>
+          </select>
         </div>
       </div>
       <div id="crimesGrid" class="crimes-grid">
-        <p class="muted">Sync your faction API key to view active scenarios.</p>
+        <p class="muted">Sync your faction API key to view live scenarios.</p>
       </div>
     </section>
 
-    <!-- Tab 2: Roster & CE Interpolation -->
-    <section id="rosterTab" class="tab-content">
-      <div class="section-header">
-        <h2>Official CE Order + Historical & Interpolated CPRs</h2>
-        <div class="filter-group">
-          <select id="roleFilter" onchange="renderRoster()">
+    <section id="tabRoster" class="tab-pane">
+      <div class="section-bar">
+        <h2>Official CE Order + Historical &amp; Estimated CPRs</h2>
+        <div class="btn-row">
+          <select id="roleSelect" onchange="renderRoster()">
             <option value="ALL">All Observed Roles</option>
           </select>
-          <input type="text" id="memberSearch" placeholder="Search member..." oninput="renderRoster()" />
+          <input type="text" id="searchBox" placeholder="Search member..." oninput="renderRoster()" />
         </div>
       </div>
-      <div class="card table-wrap">
+      <div class="card table-box">
         <table>
           <thead>
             <tr>
@@ -107,28 +524,428 @@
               <th>Member</th>
               <th>Status</th>
               <th>Crime Skill Score</th>
-              <th>Observed & Estimated Role CPRs</th>
+              <th>Observed &amp; CE-Interpolated Role CPRs</th>
             </tr>
           </thead>
           <tbody id="rosterBody">
-            <tr><td colspan="5" class="muted">No roster data synced yet.</td></tr>
+            <tr><td colspan="5" class="muted">No roster synced yet.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- Tab 3: Auto-Seat Optimizer -->
-    <section id="optimizerTab" class="tab-content">
-      <div class="section-header">
-        <h2>Optimal Seat Recommendations (Available Roster)</h2>
-        <p class="muted">Matches unslotted members to open or weak seats using observed & CE-interpolated CPRs.</p>
+    <section id="tabOpt" class="tab-pane">
+      <div class="section-bar">
+        <h2>Optimal Seat Recommendations (Unslotted Roster)</h2>
       </div>
-      <div id="optimizerContainer" class="crimes-grid">
-        <p class="muted">Sync faction data first to generate seat recommendations.</p>
+      <div id="optGrid" class="crimes-grid">
+        <p class="muted">Sync faction data to generate seat recommendations.</p>
       </div>
     </section>
   </main>
 
-  <script src="app.js"></script>
+  <script>
+    const DB_KEY = 'torn_oc2_glass_db_v2';
+    const KEY_STORE = 'torn_oc2_glass_apikey';
+
+    let db = (() => {
+      try {
+        const saved = localStorage.getItem(DB_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return { members: {}, ceOrder: [], cprHistory: {}, activeCrimes: [] };
+    })();
+
+    function saveDB() {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const k = localStorage.getItem(KEY_STORE);
+      if (k) document.getElementById('apiKey').value = k;
+      renderAll();
+    });
+
+    function notify(msg, err = false) {
+      const box = document.getElementById('statusBox');
+      box.textContent = msg;
+      box.style.borderLeftColor = err ? 'var(--bad)' : 'var(--primary)';
+      box.style.background = err ? 'rgba(239, 68, 68, 0.12)' : 'rgba(56, 189, 248, 0.08)';
+    }
+
+    function openTab(id, btn) {
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(id).classList.add('active');
+    }
+
+    function calcWinOdds(probs, retries = 2) {
+      if (!probs.length) return 0;
+      let dp = new Array(retries + 1).fill(0);
+      dp[0] = 1;
+      for (const p of probs) {
+        const next = new Array(retries + 1).fill(0);
+        for (let u = 0; u <= retries; u++) {
+          if (!dp[u]) continue;
+          for (let f = 0; f <= retries - u; f++) {
+            next[u + f] += dp[u] * p * Math.pow(1 - p, f);
+          }
+        }
+        dp = next;
+      }
+      return dp.reduce((a, b) => a + b, 0);
+    }
+
+    function getBadge(pct) {
+      if (pct >= 80) return 'good';
+      if (pct >= 62) return 'warn';
+      return 'bad';
+    }
+
+    async function syncData() {
+      const key = document.getElementById('apiKey').value.trim();
+      if (!key) return notify('Enter a Limited Access Faction API Key first.', true);
+
+      if (document.getElementById('saveKeyCheck').checked) localStorage.setItem(KEY_STORE, key);
+      else localStorage.removeItem(KEY_STORE);
+
+      const btn = document.getElementById('syncBtn');
+      btn.disabled = true;
+      notify('Fetching faction roster, CE rankings, and active OC 2.0 slots...');
+
+      try {
+        const [mRes, ceRes, cRes] = await Promise.all([
+          fetch(`https://api.torn.com/v2/faction/members?key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimeexp?key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(key)}`).then(r => r.json())
+        ]);
+
+        const err = mRes.error || ceRes.error || cRes.error;
+        if (err) throw new Error(err.error || 'Torn API Error');
+
+        const validIds = new Set();
+        (mRes.members || []).forEach(m => {
+          validIds.add(m.id);
+          if (!db.members[m.id]) db.members[m.id] = { id: m.id };
+          db.members[m.id].name = m.name;
+          db.members[m.id].status = m.status?.state || 'Okay';
+        });
+
+        Object.keys(db.members).forEach(id => {
+          if (!validIds.has(Number(id))) delete db.members[id];
+        });
+
+        db.ceOrder = ceRes.crimeexp || [];
+        db.ceOrder.forEach((uid, idx) => {
+          if (db.members[uid]) db.members[uid].ceRank = idx + 1;
+        });
+
+        db.activeCrimes = cRes.crimes || [];
+        let logged = 0;
+
+        db.activeCrimes.forEach(c => {
+          (c.slots || []).forEach(s => {
+            const uid = s.user?.id;
+            const cpr = s.checkpoint_pass_rate;
+            if (uid && typeof cpr === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const rk = `${c.name} :: ${s.position}`;
+              db.cprHistory[uid][rk] = { cpr, updated: Date.now() };
+              logged++;
+            }
+          });
+        });
+
+        saveDB();
+        renderAll();
+        notify(`Synced ${db.ceOrder.length} members and logged ${logged} active role CPRs.`);
+      } catch (e) {
+        notify(`Sync error: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function scanSkills() {
+      const key = document.getElementById('apiKey').value.trim();
+      if (!key || !db.ceOrder.length) return notify('Sync Faction OCs first.', true);
+
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true;
+      try {
+        let i = 0;
+        for (const uid of db.ceOrder) {
+          notify(`Scanning public crime stats (${++i}/${db.ceOrder.length})...`);
+          const res = await fetch(`https://api.torn.com/v2/user/${uid}/personalstats?cat=crimes&key=${encodeURIComponent(key)}`).then(r => r.json());
+          if (res.personalstats?.crimes) {
+            const sum = Object.values(res.personalstats.crimes).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
+            if (db.members[uid]) db.members[uid].skillScore = sum;
+          }
+          await new Promise(r => setTimeout(r, 650));
+        }
+        saveDB();
+        renderAll();
+        notify('Public Crimes 2.0 stats scan complete.');
+      } catch (e) {
+        notify(`Scan stopped: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function getRoleCpr(uid, roleKey) {
+      const exact = db.cprHistory[uid]?.[roleKey]?.cpr;
+      if (typeof exact === 'number') return { val: exact, est: false };
+
+      const idx = db.ceOrder.indexOf(Number(uid));
+      if (idx === -1) return null;
+
+      let up = null;
+      for (let i = idx - 1; i >= 0; i--) {
+        const v = db.cprHistory[db.ceOrder[i]]?.[roleKey]?.cpr;
+        if (typeof v === 'number') { up = { d: idx - i, v }; break; }
+      }
+
+      let down = null;
+      for (let i = idx + 1; i < db.ceOrder.length; i++) {
+        const v = db.cprHistory[db.ceOrder[i]]?.[roleKey]?.cpr;
+        if (typeof v === 'number') { down = { d: i - idx, v }; break; }
+      }
+
+      if (up && down) {
+        return { val: Math.round((up.v * down.d + down.v * up.d) / (up.d + down.d)), est: true };
+      }
+      if (up) return { val: Math.max(1, Math.round(up.v - up.d * 1.2)), est: true };
+      if (down) return { val: Math.min(99, Math.round(down.v + down.d * 1.2)), est: true };
+      return null;
+    }
+
+    function renderAll() {
+      const retries = Number(document.getElementById('retrySelect').value || 2);
+      document.getElementById('kpiCrimes').textContent = db.activeCrimes.length;
+      document.getElementById('kpiMembers').textContent = db.ceOrder.length;
+
+      let logs = 0;
+      const roles = new Set();
+      Object.values(db.cprHistory).forEach(rObj => {
+        Object.keys(rObj).forEach(k => { logs++; roles.add(k); });
+      });
+      document.getElementById('kpiLogs').textContent = logs;
+
+      const sel = document.getElementById('roleSelect');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="ALL">All Observed Roles</option>' +
+        Array.from(roles).sort().map(r => `<option value="${r}">${r}</option>`).join('');
+      if (roles.has(prev)) sel.value = prev;
+
+      const fullOdds = [];
+      db.activeCrimes.forEach(c => {
+        const slots = c.slots || [];
+        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number').map(v => v / 100);
+        if (slots.length && probs.length === slots.length) {
+          fullOdds.push(calcWinOdds(probs, retries) * 100);
+        }
+      });
+      document.getElementById('kpiWin').textContent = fullOdds.length
+        ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%`
+        : '\u2014';
+
+      renderCrimes();
+      renderRoster();
+      renderOptimizer();
+    }
+
+    function renderCrimes() {
+      const grid = document.getElementById('crimesGrid');
+      const retries = Number(document.getElementById('retrySelect').value || 2);
+
+      if (!db.activeCrimes.length) {
+        grid.innerHTML = '<p class="muted">No active or planning OCs found.</p>';
+        return;
+      }
+
+      grid.innerHTML = db.activeCrimes.map(c => {
+        const slots = c.slots || [];
+        const probs = [];
+        const rows = slots.map(s => {
+          const uid = s.user?.id;
+          const m = uid ? db.members[uid] : null;
+          const label = m ? `${m.name} (#${m.ceRank || '?'})` : (uid ? `ID ${uid}` : 'Open Seat');
+          const cpr = s.checkpoint_pass_rate;
+          if (typeof cpr === 'number') probs.push(cpr / 100);
+
+          const badge = typeof cpr === 'number'
+            ? `<span class="badge ${getBadge(cpr)}">${cpr}%</span>`
+            : `<span class="badge warn">Empty</span>`;
+
+          return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${label}</span>${badge}</li>`;
+        }).join('');
+
+        let headerBadge = `<span class="badge warn">Recruiting</span>`;
+        if (slots.length && probs.length === slots.length) {
+          const pct = (calcWinOdds(probs, retries) * 100).toFixed(1);
+          headerBadge = `<span class="badge ${getBadge(Number(pct))}">Win Odds: ${pct}%</span>`;
+        }
+
+        return `
+          <div class="card crime-card">
+            <div class="crime-top">
+              <div>
+                <div class="crime-name">${c.name}</div>
+                <div class="crime-meta">Tier ${c.difficulty} &bull; ${c.status}</div>
+              </div>
+              ${headerBadge}
+            </div>
+            <ul class="slot-list">${rows}</ul>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRoster() {
+      const body = document.getElementById('rosterBody');
+      const roleFilter = document.getElementById('roleSelect').value;
+      const q = document.getElementById('searchBox').value.trim().toLowerCase();
+
+      if (!db.ceOrder.length) {
+        body.innerHTML = '<tr><td colspan="5" class="muted">Sync faction data to populate CE rankings.</td></tr>';
+        return;
+      }
+
+      const html = db.ceOrder.map((uid, idx) => {
+        const m = db.members[uid] || { name: `ID ${uid}`, status: 'Unknown' };
+        if (q && !m.name.toLowerCase().includes(q)) return '';
+
+        let cprCell = '';
+        if (roleFilter === 'ALL') {
+          const hist = Object.entries(db.cprHistory[uid] || {});
+          cprCell = hist.length
+            ? hist.map(([rk, d]) => `<span class="role-chip">${rk} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong></span>`).join('')
+            : '<span class="muted">No observed slots yet</span>';
+        } else {
+          const info = getRoleCpr(uid, roleFilter);
+          if (info) {
+            cprCell = info.est
+              ? `<span class="badge est">~${info.val}% (CE Estimated)</span>`
+              : `<span class="badge ${getBadge(info.val)}">${info.val}% (Verified)</span>`;
+          } else {
+            cprCell = '<span class="muted">Insufficient anchor data</span>';
+          }
+        }
+
+        const skill = typeof m.skillScore === 'number' ? m.skillScore.toLocaleString() : '\u2014';
+        return `
+          <tr>
+            <td><span class="rank-pill">#${idx + 1}</span></td>
+            <td><strong>${m.name}</strong></td>
+            <td>${m.status}</td>
+            <td>${skill}</td>
+            <td>${cprCell}</td>
+          </tr>
+        `;
+      }).filter(Boolean).join('');
+
+      body.innerHTML = html || '<tr><td colspan="5" class="muted">No matching members.</td></tr>';
+    }
+
+    function renderOptimizer() {
+      const grid = document.getElementById('optGrid');
+      if (!db.activeCrimes.length || !db.ceOrder.length) {
+        grid.innerHTML = '<p class="muted">Sync faction data first.</p>';
+        return;
+      }
+
+      const busy = new Set();
+      db.activeCrimes.forEach(c => (c.slots || []).forEach(s => { if (s.user?.id) busy.add(s.user.id); }));
+      const free = db.ceOrder.filter(uid => !busy.has(uid));
+
+      const cards = db.activeCrimes.map(c => {
+        const open = (c.slots || []).filter(s => !s.user?.id);
+        if (!open.length) return '';
+
+        const picked = new Set();
+        const rows = open.map(s => {
+          const rk = `${c.name} :: ${s.position}`;
+          const cands = free
+            .filter(uid => !picked.has(uid))
+            .map(uid => ({ uid, info: getRoleCpr(uid, rk) }))
+            .filter(x => x.info !== null)
+            .sort((a, b) => b.info.val - a.info.val);
+
+          if (!cands.length) {
+            const fb = free.find(uid => !picked.has(uid));
+            if (!fb) return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>No free members</span></li>`;
+            picked.add(fb);
+            const fm = db.members[fb];
+            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${fm?.name || fb}</span><span class="badge warn">CE #${fm?.ceRank}</span></li>`;
+          }
+
+          const top = cands[0];
+          picked.add(top.uid);
+          const m = db.members[top.uid];
+          const label = top.info.est ? `~${top.info.val}% Est` : `${top.info.val}%`;
+          return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${m?.name || top.uid}</span><span class="badge ${top.info.est ? 'est' : getBadge(top.info.val)}">${label}</span></li>`;
+        }).join('');
+
+        return `
+          <div class="card crime-card">
+            <div class="crime-top">
+              <div>
+                <div class="crime-name">${c.name}</div>
+                <div class="crime-meta">${open.length} Open Seat(s)</div>
+              </div>
+              <span class="badge good">Recommended</span>
+            </div>
+            <ul class="slot-list">${rows}</ul>
+          </div>
+        `;
+      }).filter(Boolean).join('');
+
+      grid.innerHTML = cards || '<p class="muted">All active crimes have full crews!</p>';
+    }
+
+    function exportDB() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `torn-oc2-db-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importDB(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!data.cprHistory) throw new Error('Invalid DB file.');
+          Object.entries(data.cprHistory).forEach(([uid, roles]) => {
+            if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+            Object.entries(roles).forEach(([rk, entry]) => {
+              if (!db.cprHistory[uid][rk] || entry.updated > db.cprHistory[uid][rk].updated) {
+                db.cprHistory[uid][rk] = entry;
+              }
+            });
+          });
+          saveDB();
+          renderAll();
+          notify('Database merged successfully.');
+        } catch (err) {
+          notify(`Import error: ${err.message}`, true);
+        }
+      };
+      r.readAsText(file);
+    }
+
+    function resetDB() {
+      if (!confirm('Clear all saved CPR history and faction data?')) return;
+      localStorage.removeItem(DB_KEY);
+      db = { members: {}, ceOrder: [], cprHistory: {}, activeCrimes: [] };
+      renderAll();
+      notify('Local database cleared.');
+    }
+  </script>
 </body>
 </html>
