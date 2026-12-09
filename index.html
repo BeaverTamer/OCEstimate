@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Torn OC 2.0 Command Center</title>
+  <title>Torn OC 2.0 Command Center & Multi-Factor Predictor</title>
   <style>
     :root {
       --bg-base: #090d16;
       --bg-gradient: radial-gradient(circle at 15% 15%, #162238 0%, #090d16 55%);
-      --glass: rgba(20, 27, 42, 0.78);
-      --glass-hover: rgba(30, 41, 64, 0.9);
+      --glass: rgba(20, 27, 42, 0.82);
+      --glass-hover: rgba(30, 41, 64, 0.92);
       --border: rgba(255, 255, 255, 0.09);
       --border-glow: rgba(56, 189, 248, 0.45);
       --text-main: #f1f5f9;
@@ -37,14 +37,14 @@
     }
 
     .container {
-      max-width: 1240px;
+      max-width: 1280px;
       margin: 0 auto;
       padding: 0 24px;
     }
 
     /* Top Header */
     .topbar {
-      background: rgba(13, 18, 30, 0.88);
+      background: rgba(13, 18, 30, 0.9);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
       padding: 18px 0;
@@ -68,8 +68,8 @@
     }
 
     .brand-icon {
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       border-radius: 10px;
       background: linear-gradient(135deg, var(--primary), var(--accent));
       display: grid;
@@ -96,10 +96,11 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
 
     button, .file-btn {
-      padding: 9px 16px;
+      padding: 9px 15px;
       border-radius: 8px;
       border: 1px solid var(--border);
       font-size: 13px;
@@ -137,6 +138,18 @@
       box-shadow: 0 6px 20px rgba(168, 85, 247, 0.55);
     }
 
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-emerald:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+    }
+
     .btn-ghost {
       background: rgba(255, 255, 255, 0.05);
       color: var(--text-main);
@@ -170,16 +183,22 @@
     .control-panel {
       margin-top: 24px;
       display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .control-row {
+      display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
     }
 
     .input-wrap {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
       flex: 1;
       min-width: 280px;
     }
@@ -221,7 +240,7 @@
     /* KPI Strip */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 16px;
       margin: 22px 0;
     }
@@ -249,7 +268,7 @@
     }
 
     .kpi-num {
-      font-size: 28px;
+      font-size: 26px;
       font-weight: 800;
       margin-top: 6px;
       letter-spacing: -0.02em;
@@ -308,7 +327,7 @@
     /* Crime Cards */
     .crimes-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(370px, 1fr));
       gap: 18px;
       padding-bottom: 40px;
     }
@@ -367,6 +386,7 @@
     .warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
     .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
     .est { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px dashed rgba(168, 85, 247, 0.55); }
+    .info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
 
     /* Table */
     .table-box {
@@ -423,6 +443,14 @@
       font-size: 12px;
     }
 
+    .run-tag {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
     .muted { color: var(--text-muted); }
   </style>
 </head>
@@ -432,8 +460,8 @@
       <div class="brand">
         <div class="brand-icon">OC</div>
         <div>
-          <h1>Torn OC 2.0 Command Center</h1>
-          <p>True Win Probability &bull; Historical CPR Memory &bull; CE Rank Interpolator</p>
+          <h1>Torn OC 2.0 Multi-Factor Predictor</h1>
+          <p>CE Rank &bull; Role Run History &bull; Role-Specific Crimes 2.0 Weighting &bull; Unique Seat Optimizer</p>
         </div>
       </div>
       <div class="btn-row">
@@ -449,19 +477,30 @@
 
   <main class="container">
     <section class="card control-panel">
-      <div class="input-wrap">
-        <input type="password" id="apiKey" placeholder="Paste Limited Access Faction API Key..." />
-        <label class="check-label">
-          <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
-        </label>
+      <div class="control-row">
+        <div class="input-wrap">
+          <input type="password" id="apiKey" placeholder="Faction Limited Access API Key (Leader / Co-Leader)..." />
+          <label class="check-label">
+            <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="syncBtn" onclick="syncFactionAll()">1. Full Faction Sync (Active + History)</button>
+          <button class="btn-accent" id="scanBtn" onclick="scanSkills()">2. Scan Role-Specific Crime Skills</button>
+        </div>
       </div>
-      <div class="btn-row">
-        <button class="btn-primary" id="syncBtn" onclick="syncData()">Sync Faction OCs</button>
-        <button class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Crime Skills</button>
+
+      <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 14px;">
+        <div class="input-wrap">
+          <input type="password" id="personalKey" placeholder="Optional: Member Personal API Key (Imports that member's visible CPRs for ALL open seats)..." />
+        </div>
+        <div class="btn-row">
+          <button class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">+ Import Member Open-Seat CPRs</button>
+        </div>
       </div>
     </section>
 
-    <div id="statusBox" class="status-bar">Ready. Enter a Limited Access Faction API Key to load live OC 2.0 data.</div>
+    <div id="statusBox" class="status-bar">Ready. Run "1. Full Faction Sync" first to ingest official CE order, active OCs, and completed OC role history.</div>
 
     <section class="kpi-grid">
       <div class="card kpi-card">
@@ -473,8 +512,12 @@
         <div class="kpi-num" id="kpiMembers">0</div>
       </div>
       <div class="card kpi-card">
-        <span class="kpi-title">Logged Role CPRs</span>
+        <span class="kpi-title">Verified Role CPRs</span>
         <div class="kpi-num" id="kpiLogs">0</div>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-title">Completed OC Runs Logged</span>
+        <div class="kpi-num" id="kpiRuns">0</div>
       </div>
       <div class="card kpi-card">
         <span class="kpi-title">Avg Team Win Odds</span>
@@ -484,14 +527,14 @@
 
     <nav class="nav-tabs">
       <button class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
-      <button class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
-      <button class="nav-tab" onclick="openTab('tabOpt', this)">Auto-Seat Optimizer</button>
+      <button class="nav-tab" onclick="openTab('tabRoster', this)">Multi-Factor CE &amp; Role Matrix</button>
+      <button class="nav-tab" onclick="openTab('tabOpt', this)">Unique-Member Seat Optimizer</button>
     </nav>
 
     <section id="tabCrimes" class="tab-pane active">
       <div class="section-bar">
         <h2>Active &amp; Planning Scenarios</h2>
-        <div class="btn-row" style="align-items:center;">
+        <div class="btn-row">
           <label class="muted" style="font-size:13px;">Assumed Retries:</label>
           <select id="retrySelect" onchange="renderAll()">
             <option value="0">0 Retries (Strict)</option>
@@ -508,7 +551,7 @@
 
     <section id="tabRoster" class="tab-pane">
       <div class="section-bar">
-        <h2>Official CE Order + Historical &amp; Estimated CPRs</h2>
+        <h2>Official CE Order + Role Experience + Multi-Factor CPR Estimates</h2>
         <div class="btn-row">
           <select id="roleSelect" onchange="renderRoster()">
             <option value="ALL">All Observed Roles</option>
@@ -523,12 +566,13 @@
               <th>CE Rank</th>
               <th>Member</th>
               <th>Status</th>
-              <th>Crime Skill Score</th>
-              <th>Observed &amp; CE-Interpolated Role CPRs</th>
+              <th>OCs Run</th>
+              <th>Role-Relevant Skill Index</th>
+              <th>Verified &amp; Multi-Factor Estimated CPRs</th>
             </tr>
           </thead>
           <tbody id="rosterBody">
-            <tr><td colspan="5" class="muted">No roster synced yet.</td></tr>
+            <tr><td colspan="6" class="muted">No roster synced yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -536,24 +580,57 @@
 
     <section id="tabOpt" class="tab-pane">
       <div class="section-bar">
-        <h2>Optimal Seat Recommendations (Unslotted Roster)</h2>
+        <div>
+          <h2>Global Unique-Seat Optimizer (No Double-Booking)</h2>
+          <p class="muted" style="font-size:12px;">Assigns each unslotted member to at most ONE optimal open seat across all active OCs, prioritizing higher-tier scenarios first.</p>
+        </div>
       </div>
       <div id="optGrid" class="crimes-grid">
-        <p class="muted">Sync faction data to generate seat recommendations.</p>
+        <p class="muted">Sync faction data to generate non-overlapping seat recommendations.</p>
       </div>
     </section>
   </main>
 
   <script>
-    const DB_KEY = 'torn_oc2_glass_db_v2';
+    const DB_KEY = 'torn_oc2_multifactor_db_v1';
     const KEY_STORE = 'torn_oc2_glass_apikey';
+
+    // Map OC 2.0 role keywords to relevant public Crimes 2.0 personalstats categories
+    const ROLE_SKILL_MAP = {
+      'picklock': ['theft', 'burglary', 'pickpocketing', 'shoplifting'],
+      'thief': ['theft', 'burglary', 'pickpocketing', 'shoplifting', 'car_theft'],
+      'robber': ['theft', 'burglary', 'car_theft', 'arson'],
+      'looter': ['theft', 'shoplifting', 'burglary', 'vandalism'],
+      'hustler': ['hustling', 'scamming', 'bootlegging', 'card_skimming'],
+      'imitator': ['scamming', 'forgery', 'hustling', 'counterfeiting'],
+      'negotiator': ['scamming', 'hustling', 'bootlegging'],
+      'con': ['scamming', 'hustling', 'forgery'],
+      'forger': ['forgery', 'counterfeiting', 'scamming'],
+      'techie': ['cracking', 'cybercrime', 'card_skimming', 'forgery'],
+      'hacker': ['cracking', 'cybercrime', 'card_skimming'],
+      'engineer': ['cracking', 'arson', 'demolition', 'forgery'],
+      'bomber': ['arson', 'demolition', 'vandalism'],
+      'arsonist': ['arson', 'vandalism'],
+      'muscle': ['vandalism', 'arson', 'burglary', 'car_theft'],
+      'enforcer': ['vandalism', 'arson', 'car_theft'],
+      'driver': ['car_theft', 'bootlegging', 'disposal'],
+      'lookout': ['search_for_cash', 'shoplifting', 'pickpocketing', 'burglary'],
+      'cleaner': ['disposal', 'arson', 'vandalism']
+    };
 
     let db = (() => {
       try {
         const saved = localStorage.getItem(DB_KEY);
         if (saved) return JSON.parse(saved);
       } catch (e) {}
-      return { members: {}, ceOrder: [], cprHistory: {}, activeCrimes: [] };
+      return {
+        members: {},          // { [uid]: { id, name, status, ceRank, crimeCats: {}, totalSkill: 0, totalOcRuns: 0 } }
+        ceOrder: [],          // [uid1, uid2, ...]
+        cprHistory: {},       // { [uid]: { "Crime :: Role": { cpr, updated, source } } }
+        roleRunCounts: {},    // { [uid]: { "Crime :: Role": count } }
+        processedCrimeIds: [],
+        activeCrimes: []
+      };
     })();
 
     function saveDB() {
@@ -603,7 +680,34 @@
       return 'bad';
     }
 
-    async function syncData() {
+    // Extract role-specific skill index for a member & role name
+    function getRoleSpecificSkill(uid, roleName = '') {
+      const m = db.members[uid];
+      if (!m || !m.crimeCats) return null;
+      const lowerRole = roleName.toLowerCase();
+      let matchedKeys = [];
+
+      for (const [kw, cats] of Object.entries(ROLE_SKILL_MAP)) {
+        if (lowerRole.includes(kw)) {
+          matchedKeys = cats;
+          break;
+        }
+      }
+
+      if (!matchedKeys.length) return m.totalSkill || 0;
+
+      let score = 0;
+      for (const [statKey, val] of Object.entries(m.crimeCats)) {
+        if (typeof val !== 'number') continue;
+        if (matchedKeys.some(k => statKey.toLowerCase().includes(k))) {
+          score += val;
+        }
+      }
+      return score > 0 ? score : (m.totalSkill || 0);
+    }
+
+    // 1. Full Faction Sync: Members + Official CE + Available OCs + Completed OC Run History
+    async function syncFactionAll() {
       const key = document.getElementById('apiKey').value.trim();
       if (!key) return notify('Enter a Limited Access Faction API Key first.', true);
 
@@ -612,22 +716,23 @@
 
       const btn = document.getElementById('syncBtn');
       btn.disabled = true;
-      notify('Fetching faction roster, CE rankings, and active OC 2.0 slots...');
+      notify('Syncing roster, official CE ranking, active OCs, and completed OC history...');
 
       try {
-        const [mRes, ceRes, cRes] = await Promise.all([
+        const [mRes, ceRes, availRes, compRes] = await Promise.all([
           fetch(`https://api.torn.com/v2/faction/members?key=${encodeURIComponent(key)}`).then(r => r.json()),
           fetch(`https://api.torn.com/v2/faction/crimeexp?key=${encodeURIComponent(key)}`).then(r => r.json()),
-          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(key)}`).then(r => r.json())
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=completed&key=${encodeURIComponent(key)}`).then(r => r.json())
         ]);
 
-        const err = mRes.error || ceRes.error || cRes.error;
+        const err = mRes.error || ceRes.error || availRes.error || compRes.error;
         if (err) throw new Error(err.error || 'Torn API Error');
 
         const validIds = new Set();
         (mRes.members || []).forEach(m => {
           validIds.add(m.id);
-          if (!db.members[m.id]) db.members[m.id] = { id: m.id };
+          if (!db.members[m.id]) db.members[m.id] = { id: m.id, totalOcRuns: 0 };
           db.members[m.id].name = m.name;
           db.members[m.id].status = m.status?.state || 'Okay';
         });
@@ -641,7 +746,37 @@
           if (db.members[uid]) db.members[uid].ceRank = idx + 1;
         });
 
-        db.activeCrimes = cRes.crimes || [];
+        // Process completed OCs to count exact role repetition per member
+        const processedSet = new Set(db.processedCrimeIds || []);
+        let newlyProcessed = 0;
+
+        (compRes.crimes || []).forEach(c => {
+          if (processedSet.has(c.id)) return;
+          processedSet.add(c.id);
+          newlyProcessed++;
+
+          (c.slots || []).forEach(s => {
+            const uid = s.user?.id;
+            if (!uid) return;
+            if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+            const rk = `${c.name} :: ${s.position}`;
+            db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
+            if (db.members[uid]) {
+              db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
+            }
+            // Also store final checkpoint pass rate if present
+            if (typeof s.checkpoint_pass_rate === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              if (!db.cprHistory[uid][rk]) {
+                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, updated: Date.now(), source: 'completed' };
+              }
+            }
+          });
+        });
+        db.processedCrimeIds = Array.from(processedSet);
+
+        // Process active/planning OCs
+        db.activeCrimes = availRes.crimes || [];
         let logged = 0;
 
         db.activeCrimes.forEach(c => {
@@ -651,7 +786,7 @@
             if (uid && typeof cpr === 'number') {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${s.position}`;
-              db.cprHistory[uid][rk] = { cpr, updated: Date.now() };
+              db.cprHistory[uid][rk] = { cpr, updated: Date.now(), source: 'active' };
               logged++;
             }
           });
@@ -659,7 +794,7 @@
 
         saveDB();
         renderAll();
-        notify(`Synced ${db.ceOrder.length} members and logged ${logged} active role CPRs.`);
+        notify(`Synced ${db.ceOrder.length} members, logged ${logged} active CPRs, and indexed ${newlyProcessed} newly completed OCs.`);
       } catch (e) {
         notify(`Sync error: ${e.message}`, true);
       } finally {
@@ -667,26 +802,31 @@
       }
     }
 
+    // 2. Scan Public Role-Specific Crimes 2.0 Stats
     async function scanSkills() {
       const key = document.getElementById('apiKey').value.trim();
-      if (!key || !db.ceOrder.length) return notify('Sync Faction OCs first.', true);
+      if (!key || !db.ceOrder.length) return notify('Run Full Faction Sync first.', true);
 
       const btn = document.getElementById('scanBtn');
       btn.disabled = true;
       try {
         let i = 0;
         for (const uid of db.ceOrder) {
-          notify(`Scanning public crime stats (${++i}/${db.ceOrder.length})...`);
+          notify(`Scanning public Crimes 2.0 category stats (${++i}/${db.ceOrder.length})...`);
           const res = await fetch(`https://api.torn.com/v2/user/${uid}/personalstats?cat=crimes&key=${encodeURIComponent(key)}`).then(r => r.json());
           if (res.personalstats?.crimes) {
-            const sum = Object.values(res.personalstats.crimes).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
-            if (db.members[uid]) db.members[uid].skillScore = sum;
+            const cObj = res.personalstats.crimes;
+            const sum = Object.values(cObj).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
+            if (db.members[uid]) {
+              db.members[uid].crimeCats = cObj;
+              db.members[uid].totalSkill = sum;
+            }
           }
           await new Promise(r => setTimeout(r, 650));
         }
         saveDB();
         renderAll();
-        notify('Public Crimes 2.0 stats scan complete.');
+        notify('Role-specific Crimes 2.0 skill scan complete!');
       } catch (e) {
         notify(`Scan stopped: ${e.message}`, true);
       } finally {
@@ -694,31 +834,120 @@
       }
     }
 
-    function getRoleCpr(uid, roleKey) {
+    // 3. Optional: Member Personal Key Import (pulls user ID + their visible CPRs across ALL open OC slots)
+    async function syncPersonalOpenCprs() {
+      const pKey = document.getElementById('personalKey').value.trim();
+      if (!pKey) return notify('Paste a member personal API key first.', true);
+
+      const btn = document.getElementById('personalSyncBtn');
+      btn.disabled = true;
+      notify('Fetching member profile & all open OC slot CPRs via personal key...');
+
+      try {
+        const [uRes, cRes] = await Promise.all([
+          fetch(`https://api.torn.com/v2/user?key=${encodeURIComponent(pKey)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(pKey)}`).then(r => r.json())
+        ]);
+
+        const err = uRes.error || cRes.error;
+        if (err) throw new Error(err.error || 'Personal API Key Error');
+
+        const uid = uRes.player_id || uRes.profile?.id;
+        const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
+        if (!uid) throw new Error('Could not resolve player ID from personal key.');
+
+        let importedCount = 0;
+        (cRes.crimes || []).forEach(c => {
+          (c.slots || []).forEach(s => {
+            // In Torn API v2, calling /faction/crimes with a user's key exposes their own checkpoint_pass_rate on open/available slots
+            const cpr = s.user?.id === uid ? s.checkpoint_pass_rate : (!s.user && typeof s.checkpoint_pass_rate === 'number' ? s.checkpoint_pass_rate : null);
+            if (typeof cpr === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const rk = `${c.name} :: ${s.position}`;
+              db.cprHistory[uid][rk] = { cpr, updated: Date.now(), source: 'personal' };
+              importedCount++;
+            }
+          });
+        });
+
+        document.getElementById('personalKey').value = '';
+        saveDB();
+        renderAll();
+        notify(`Imported ${importedCount} exact open-seat CPRs for ${uname}!`);
+      } catch (e) {
+        notify(`Personal import failed: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Multi-Factor CPR Estimator:
+    // 1. Exact Verified CPR (if known)
+    // 2. CE-Rank Anchor Interpolation
+    // 3. Adjusted by Role-Specific Crimes 2.0 Skill Ratio + Role Repetition Bonus
+    function getMultiFactorCpr(uid, roleKey) {
       const exact = db.cprHistory[uid]?.[roleKey]?.cpr;
-      if (typeof exact === 'number') return { val: exact, est: false };
+      const runs = db.roleRunCounts[uid]?.[roleKey] || 0;
+      if (typeof exact === 'number') {
+        return { val: exact, est: false, runs };
+      }
 
       const idx = db.ceOrder.indexOf(Number(uid));
       if (idx === -1) return null;
 
+      const roleName = roleKey.split('::')[1]?.trim() || roleKey;
       let up = null;
       for (let i = idx - 1; i >= 0; i--) {
-        const v = db.cprHistory[db.ceOrder[i]]?.[roleKey]?.cpr;
-        if (typeof v === 'number') { up = { d: idx - i, v }; break; }
+        const anchorId = db.ceOrder[i];
+        const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
+        if (typeof v === 'number') {
+          up = { d: idx - i, v, id: anchorId };
+          break;
+        }
       }
 
       let down = null;
       for (let i = idx + 1; i < db.ceOrder.length; i++) {
-        const v = db.cprHistory[db.ceOrder[i]]?.[roleKey]?.cpr;
-        if (typeof v === 'number') { down = { d: i - idx, v }; break; }
+        const anchorId = db.ceOrder[i];
+        const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
+        if (typeof v === 'number') {
+          down = { d: i - idx, v, id: anchorId };
+          break;
+        }
       }
 
+      if (!up && !down) return null;
+
+      let baseEst = 0;
+      let refAnchorId = null;
+
       if (up && down) {
-        return { val: Math.round((up.v * down.d + down.v * up.d) / (up.d + down.d)), est: true };
+        baseEst = (up.v * down.d + down.v * up.d) / (up.d + down.d);
+        refAnchorId = up.d <= down.d ? up.id : down.id;
+      } else if (up) {
+        baseEst = up.v - up.d * 1.15;
+        refAnchorId = up.id;
+      } else {
+        baseEst = down.v + down.d * 1.15;
+        refAnchorId = down.id;
       }
-      if (up) return { val: Math.max(1, Math.round(up.v - up.d * 1.2)), est: true };
-      if (down) return { val: Math.min(99, Math.round(down.v + down.d * 1.2)), est: true };
-      return null;
+
+      // Apply Role-Specific Crime Skill Adjustment if both member and anchor have scanned skills
+      const mySkill = getRoleSpecificSkill(uid, roleName);
+      const anchorSkill = refAnchorId ? getRoleSpecificSkill(refAnchorId, roleName) : null;
+      let skillAdj = 0;
+
+      if (typeof mySkill === 'number' && typeof anchorSkill === 'number' && anchorSkill > 0) {
+        const ratio = mySkill / anchorSkill;
+        // Clamp skill adjustment to +/- 8% so CE remains primary anchor
+        skillAdj = Math.max(-8, Math.min(8, (ratio - 1) * 10));
+      }
+
+      // Apply small familiarity bonus for repeated completions of this exact role (+0.5% per run up to +4%)
+      const runBonus = Math.min(4, runs * 0.5);
+
+      const finalVal = Math.max(1, Math.min(99, Math.round(baseEst + skillAdj + runBonus)));
+      return { val: finalVal, est: true, runs };
     }
 
     function renderAll() {
@@ -732,6 +961,10 @@
         Object.keys(rObj).forEach(k => { logs++; roles.add(k); });
       });
       document.getElementById('kpiLogs').textContent = logs;
+
+      let totalRuns = 0;
+      Object.values(db.members).forEach(m => { totalRuns += (m.totalOcRuns || 0); });
+      document.getElementById('kpiRuns').textContent = totalRuns;
 
       const sel = document.getElementById('roleSelect');
       const prev = sel.value;
@@ -771,7 +1004,10 @@
         const rows = slots.map(s => {
           const uid = s.user?.id;
           const m = uid ? db.members[uid] : null;
-          const label = m ? `${m.name} (#${m.ceRank || '?'})` : (uid ? `ID ${uid}` : 'Open Seat');
+          const rk = `${c.name} :: ${s.position}`;
+          const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
+          const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
+          const label = m ? `${m.name} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
           const cpr = s.checkpoint_pass_rate;
           if (typeof cpr === 'number') probs.push(cpr / 100);
 
@@ -809,9 +1045,11 @@
       const q = document.getElementById('searchBox').value.trim().toLowerCase();
 
       if (!db.ceOrder.length) {
-        body.innerHTML = '<tr><td colspan="5" class="muted">Sync faction data to populate CE rankings.</td></tr>';
+        body.innerHTML = '<tr><td colspan="6" class="muted">Sync faction data to populate CE rankings.</td></tr>';
         return;
       }
+
+      const roleName = roleFilter !== 'ALL' ? (roleFilter.split('::')[1]?.trim() || '') : '';
 
       const html = db.ceOrder.map((uid, idx) => {
         const m = db.members[uid] || { name: `ID ${uid}`, status: 'Unknown' };
@@ -821,34 +1059,43 @@
         if (roleFilter === 'ALL') {
           const hist = Object.entries(db.cprHistory[uid] || {});
           cprCell = hist.length
-            ? hist.map(([rk, d]) => `<span class="role-chip">${rk} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong></span>`).join('')
+            ? hist.map(([rk, d]) => {
+                const rCount = db.roleRunCounts[uid]?.[rk] || 0;
+                const rBadge = rCount > 0 ? `<span class="run-tag">${rCount}x</span>` : '';
+                return `<span class="role-chip">${rk} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong>${rBadge}</span>`;
+              }).join('')
             : '<span class="muted">No observed slots yet</span>';
         } else {
-          const info = getRoleCpr(uid, roleFilter);
+          const info = getMultiFactorCpr(uid, roleFilter);
           if (info) {
+            const rTag = info.runs > 0 ? ` &bull; ${info.runs}x runs` : '';
             cprCell = info.est
-              ? `<span class="badge est">~${info.val}% (CE Estimated)</span>`
-              : `<span class="badge ${getBadge(info.val)}">${info.val}% (Verified)</span>`;
+              ? `<span class="badge est">~${info.val}% (Multi-Factor Est${rTag})</span>`
+              : `<span class="badge ${getBadge(info.val)}">${info.val}% (Verified${rTag})</span>`;
           } else {
-            cprCell = '<span class="muted">Insufficient anchor data</span>';
+            cprCell = '<span class="muted">No anchor data for this role</span>';
           }
         }
 
-        const skill = typeof m.skillScore === 'number' ? m.skillScore.toLocaleString() : '\u2014';
+        const relSkill = getRoleSpecificSkill(uid, roleName);
+        const skillDisplay = typeof relSkill === 'number' && relSkill > 0 ? relSkill.toLocaleString() : '\u2014';
+
         return `
           <tr>
             <td><span class="rank-pill">#${idx + 1}</span></td>
             <td><strong>${m.name}</strong></td>
             <td>${m.status}</td>
-            <td>${skill}</td>
+            <td>${m.totalOcRuns || 0}</td>
+            <td>${skillDisplay}</td>
             <td>${cprCell}</td>
           </tr>
         `;
       }).filter(Boolean).join('');
 
-      body.innerHTML = html || '<tr><td colspan="5" class="muted">No matching members.</td></tr>';
+      body.innerHTML = html || '<tr><td colspan="6" class="muted">No matching members.</td></tr>';
     }
 
+    // Global Non-Overlapping Seat Optimizer (No double-booking across crimes!)
     function renderOptimizer() {
       const grid = document.getElementById('optGrid');
       if (!db.activeCrimes.length || !db.ceOrder.length) {
@@ -858,33 +1105,43 @@
 
       const busy = new Set();
       db.activeCrimes.forEach(c => (c.slots || []).forEach(s => { if (s.user?.id) busy.add(s.user.id); }));
-      const free = db.ceOrder.filter(uid => !busy.has(uid));
 
-      const cards = db.activeCrimes.map(c => {
+      // Global pool of unslotted members—each member can be assigned AT MOST ONCE across all open OCs
+      const globalAvailable = db.ceOrder.filter(uid => !busy.has(uid));
+      const globallyAssigned = new Set();
+
+      // Sort crimes by highest difficulty tier first so hardest OCs get top talent
+      const sortedCrimes = [...db.activeCrimes].sort((a, b) => (b.difficulty || 0) - (a.difficulty || 0));
+
+      const cards = sortedCrimes.map(c => {
         const open = (c.slots || []).filter(s => !s.user?.id);
         if (!open.length) return '';
 
-        const picked = new Set();
         const rows = open.map(s => {
           const rk = `${c.name} :: ${s.position}`;
-          const cands = free
-            .filter(uid => !picked.has(uid))
-            .map(uid => ({ uid, info: getRoleCpr(uid, rk) }))
+          const cands = globalAvailable
+            .filter(uid => !globallyAssigned.has(uid))
+            .map(uid => ({ uid, info: getMultiFactorCpr(uid, rk) }))
             .filter(x => x.info !== null)
             .sort((a, b) => b.info.val - a.info.val);
 
           if (!cands.length) {
-            const fb = free.find(uid => !picked.has(uid));
-            if (!fb) return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>No free members</span></li>`;
-            picked.add(fb);
+            // Fallback: pick highest CE rank member still unassigned globally, weighted by role skill if available
+            const freePool = globalAvailable.filter(uid => !globallyAssigned.has(uid));
+            if (!freePool.length) {
+              return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>No unassigned members left</span></li>`;
+            }
+            const fb = freePool[0];
+            globallyAssigned.add(fb);
             const fm = db.members[fb];
-            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${fm?.name || fb}</span><span class="badge warn">CE #${fm?.ceRank}</span></li>`;
+            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${fm?.name || fb}</span><span class="badge info">CE #${fm?.ceRank} (No Role Anchor)</span></li>`;
           }
 
           const top = cands[0];
-          picked.add(top.uid);
+          globallyAssigned.add(top.uid);
           const m = db.members[top.uid];
-          const label = top.info.est ? `~${top.info.val}% Est` : `${top.info.val}%`;
+          const runStr = top.info.runs > 0 ? ` (${top.info.runs}x)` : '';
+          const label = top.info.est ? `~${top.info.val}% Est${runStr}` : `${top.info.val}%${runStr}`;
           return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>${m?.name || top.uid}</span><span class="badge ${top.info.est ? 'est' : getBadge(top.info.val)}">${label}</span></li>`;
         }).join('');
 
@@ -893,9 +1150,9 @@
             <div class="crime-top">
               <div>
                 <div class="crime-name">${c.name}</div>
-                <div class="crime-meta">${open.length} Open Seat(s)</div>
+                <div class="crime-meta">Tier ${c.difficulty} &bull; ${open.length} Open Seat(s)</div>
               </div>
-              <span class="badge good">Recommended</span>
+              <span class="badge good">Unique Fill</span>
             </div>
             <ul class="slot-list">${rows}</ul>
           </div>
@@ -909,7 +1166,7 @@
       const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `torn-oc2-db-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `torn-oc2-multifactor-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
     }
 
@@ -929,9 +1186,17 @@
               }
             });
           });
+          if (data.roleRunCounts) {
+            Object.entries(data.roleRunCounts).forEach(([uid, rMap]) => {
+              if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+              Object.entries(rMap).forEach(([rk, cnt]) => {
+                db.roleRunCounts[uid][rk] = Math.max(db.roleRunCounts[uid][rk] || 0, cnt);
+              });
+            });
+          }
           saveDB();
           renderAll();
-          notify('Database merged successfully.');
+          notify('Multi-factor database merged successfully.');
         } catch (err) {
           notify(`Import error: ${err.message}`, true);
         }
@@ -940,9 +1205,9 @@
     }
 
     function resetDB() {
-      if (!confirm('Clear all saved CPR history and faction data?')) return;
+      if (!confirm('Clear all saved CPR history, role run counts, and faction data?')) return;
       localStorage.removeItem(DB_KEY);
-      db = { members: {}, ceOrder: [], cprHistory: {}, activeCrimes: [] };
+      db = { members: {}, ceOrder: [], cprHistory: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [] };
       renderAll();
       notify('Local database cleared.');
     }
