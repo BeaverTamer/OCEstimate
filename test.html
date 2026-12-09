@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://www.tornstats.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
   <meta name="referrer" content="no-referrer" />
   <title>Razers OC 2.0 Shared Command Center</title>
   <style>
@@ -462,6 +462,8 @@
         </div>
         <div class="btn-row">
           <span id="viewerBadge" class="badge info" style="display:none;"></span>
+          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundTornStatsSync()" />
+          <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="syncTornStatsCpr({ background: false })">Sync Torn Stats</button>
           <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Mgmt/Faction Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundFactionSync()" />
           <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll({ background: false })">Sync</button>
           <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Skills</button>
@@ -675,6 +677,136 @@
         roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0
       };
     })();
+
+
+    let tornStatsAutoTimer = null;
+    let isSyncingTornStats = false;
+
+    function queueBackgroundTornStatsSync() {
+      if (tornStatsAutoTimer) clearTimeout(tornStatsAutoTimer);
+      const raw = document.getElementById('tornStatsKey').value.trim();
+      if (!/^[A-Za-z0-9_]{8,48}$/.test(raw)) return;
+      tornStatsAutoTimer = setTimeout(() => {
+        syncTornStatsCpr({ background: true });
+      }, 750);
+    }
+
+    function normalizeRoleName(str) {
+      return String(str || '').trim().replace(/\s+/g, ' ');
+    }
+
+    function matchCanonicalCrimeName(rawCrime) {
+      const cleaned = normalizeRoleName(rawCrime);
+      if (!cleaned) return '';
+      const lower = cleaned.toLowerCase();
+      // Match against activeCrimes or KNOWN_CRIME_TIERS for exact casing (e.g. "Guardian Angels", "Leave No Trace")
+      const activeMatch = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === lower);
+      if (activeMatch) return activeMatch.name;
+      const knownKey = Object.keys(KNOWN_CRIME_TIERS).find(k => k === lower);
+      if (knownKey) {
+        return cleaned.split(' ').map(w => ['of', 'the', 'and', 'in', 'if', 'can', 'no'].includes(w.toLowerCase()) ? w.toLowerCase() : (w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+      }
+      return cleaned;
+    }
+
+    function matchCanonicalRoleName(crimeName, rawRole) {
+      const cleaned = normalizeRoleName(rawRole);
+      if (!cleaned) return '';
+      const lower = cleaned.toLowerCase();
+      const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === crimeName.toLowerCase());
+      if (activeCrime && Array.isArray(activeCrime.slots)) {
+        const slotMatch = activeCrime.slots.find(s => s.position && s.position.toLowerCase() === lower);
+        if (slotMatch) return slotMatch.position;
+      }
+      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    }
+
+    async function syncTornStatsCpr(opts = {}) {
+      if (isSyncingTornStats) return;
+      const rawKey = document.getElementById('tornStatsKey').value.trim();
+      if (!rawKey) {
+        if (!opts.background) notify('Enter a Torn Stats API key first.', true);
+        return;
+      }
+      if (!/^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
+        if (!opts.background) notify('Torn Stats API key format looks invalid.', true);
+        return;
+      }
+
+      isSyncingTornStats = true;
+      const btn = document.getElementById('tornStatsBtn');
+      btn.disabled = true;
+      if (!opts.background) notify('Pulling real Crime Pass Rates from Torn Stats...');
+
+      try {
+        const url = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}/faction/cpr`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.status === false || data.error) {
+          throw new Error(data.message || data.error || 'Torn Stats API Error');
+        }
+
+        const root = data.cpr || data.faction?.cpr || data.members || data;
+        if (!root || typeof root !== 'object') {
+          throw new Error('No CPR data found in Torn Stats response.');
+        }
+
+        if (!db.cprHistory) db.cprHistory = {};
+        let updatedCount = 0;
+        let memberCount = 0;
+
+        Object.entries(root).forEach(([uidKey, userVal]) => {
+          const uid = Number(uidKey);
+          if (!uid || !userVal || typeof userVal !== 'object') return;
+          const crimesMap = userVal.cpr && typeof userVal.cpr === 'object' ? userVal.cpr : userVal;
+          let memberTouched = false;
+
+          Object.entries(crimesMap).forEach(([rawCrime, rolesObj]) => {
+            if (!rolesObj || typeof rolesObj !== 'object') return;
+            const crimeName = matchCanonicalCrimeName(rawCrime);
+            if (!crimeName) return;
+            const tier = resolveCrimeTier(crimeName);
+
+            Object.entries(rolesObj).forEach(([rawRole, rawRate]) => {
+              const rateVal = typeof rawRate === 'object' && rawRate !== null
+                ? Number(rawRate.cpr ?? rawRate.pass_rate ?? rawRate.rate ?? rawRate.value)
+                : Number(rawRate);
+              if (!Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
+
+              const roleName = matchCanonicalRoleName(crimeName, rawRole);
+              if (!roleName) return;
+
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const rk = `${crimeName} :: ${roleName}`;
+              db.cprHistory[uid][rk] = {
+                cpr: Math.round(rateVal),
+                crime: crimeName,
+                difficulty: tier,
+                updated: Date.now(),
+                source: 'tornstats'
+              };
+              updatedCount++;
+              memberTouched = true;
+            });
+          });
+
+          if (memberTouched) memberCount++;
+        });
+
+        saveDB();
+        renderAll();
+        scheduleFirebaseSave();
+        if (!opts.background) {
+          notify(`Torn Stats synced ${updatedCount} real CPRs across ${memberCount} member(s) and saved to shared board.`);
+        }
+      } catch (e) {
+        notify(`Torn Stats error: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+        isSyncingTornStats = false;
+      }
+    }
 
     let factionAutoTimer = null;
     let personalAutoTimer = null;
@@ -1066,7 +1198,7 @@
       const exactEntry = db.cprHistory[uid]?.[roleKey];
       const runs = db.roleRunCounts[uid]?.[roleKey] || 0;
       if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0) {
-        const srcTag = exactEntry.source === 'personal' ? 'Personal Key' : (exactEntry.source === 'active' ? 'Live Slot' : 'Completed Log');
+        const srcTag = exactEntry.source === 'tornstats' ? 'Torn Stats' : (exactEntry.source === 'personal' ? 'Personal Key' : (exactEntry.source === 'active' ? 'Live Slot' : 'Completed Log'));
         return { val: exactEntry.cpr, est: false, runs, source: srcTag };
       }
       const [crimePart, rolePart] = roleKey.split('::');
@@ -1382,7 +1514,11 @@
             rightControls.push(`<a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer" title="Open Torn Organized Crimes tab to join ${escapeHtml(c.name)} (${escapeHtml(s.position)})">Join OC &nearr;</a>`);
             if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number' && myRates.tornInfo.val > 0) {
               const tVal = myRates.tornInfo.val;
-              rightControls.push(`<span class="badge ${getBadge(tVal)}">Torn ${tVal}%</span>`);
+              if (myRates.tornInfo.est) {
+                rightControls.push(`<span class="badge est">Est ~${tVal}%</span>`);
+              } else {
+                rightControls.push(`<span class="badge ${getBadge(tVal)}">Torn ${tVal}%</span>`);
+              }
               rightControls.push(`<span class="badge info">W ${myRates.wEst}%</span>`);
             } else if (myRates) {
               rightControls.push(`<span class="badge info">W ${myRates.wEst}%</span>`);
@@ -1398,7 +1534,9 @@
           let myRateSub = '';
           if (!uid && myRates) {
             const hasTorn = myRates.tornInfo && typeof myRates.tornInfo.val === 'number' && myRates.tornInfo.val > 0;
-            const myTornStr = hasTorn ? `${myRates.tornInfo.val}%` : '&mdash;';
+            const myTornStr = hasTorn
+              ? (myRates.tornInfo.est ? `Est ~${myRates.tornInfo.val}%` : `${myRates.tornInfo.val}% (${escapeHtml(myRates.tornInfo.source)})`)
+              : '&mdash;';
             myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">Your Rate (${escapeHtml(viewerUser.name)}):</span><span>Torn <strong>${myTornStr}</strong></span><span>&bull;</span><span>Weighted <strong>${myRates.wEst}%</strong></span></div>`;
           }
 
