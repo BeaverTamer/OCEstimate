@@ -648,10 +648,27 @@
       'cleaner': ['disposal', 'arson', 'vandalism']
     };
 
+    function purgeZeroCprs(targetDb) {
+      if (!targetDb || !targetDb.cprHistory) return;
+      for (const uid of Object.keys(targetDb.cprHistory)) {
+        const roles = targetDb.cprHistory[uid];
+        if (!roles || typeof roles !== 'object') continue;
+        for (const rk of Object.keys(roles)) {
+          if (!roles[rk] || typeof roles[rk].cpr !== 'number' || roles[rk].cpr <= 0) {
+            delete roles[rk];
+          }
+        }
+      }
+    }
+
     let db = (() => {
       try {
         const raw = localStorage.getItem(DB_KEY);
-        if (raw) return JSON.parse(raw);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          purgeZeroCprs(parsed);
+          return parsed;
+        }
       } catch (e) {}
       return {
         members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {},
@@ -766,6 +783,7 @@
         db.members = remote.members || db.members || {};
         db.ceOrder = Array.isArray(remote.ceOrder) ? remote.ceOrder : (db.ceOrder || []);
         db.cprHistory = remote.cprHistory || db.cprHistory || {};
+        purgeZeroCprs(db);
         db.crimeTiers = remote.crimeTiers || db.crimeTiers || {};
         db.roleRunCounts = remote.roleRunCounts || db.roleRunCounts || {};
         db.lastJoinedOc = remote.lastJoinedOc || db.lastJoinedOc || {};
@@ -1026,25 +1044,25 @@
       const totalRuns = db.members?.[uid]?.totalOcRuns || 0;
       const ceIdx = db.ceOrder.indexOf(Number(uid));
       const cePct = db.ceOrder.length > 1 && ceIdx !== -1 ? (1 - ceIdx / (db.ceOrder.length - 1)) : 0.5;
-      const ceBaseline = Math.round(52 + cePct * 38); // ~52% to 90% CE curve
+      const ceBaseline = Math.round(50 + cePct * 35);
 
-      if (tornInfo && typeof tornInfo.val === 'number') {
-        // Weighted blend: higher weight when verified/observed or backed by runs, nudged by CE & role runs
-        const expBoost = Math.min(4, runs * 0.8 + Math.min(2, totalRuns * 0.15));
-        const baseWeight = tornInfo.est ? 0.65 : 0.85;
+      if (tornInfo && typeof tornInfo.val === 'number' && tornInfo.val > 0) {
+        const expBoost = Math.min(3, runs * 0.6 + Math.min(1.5, totalRuns * 0.1));
+        const baseWeight = tornInfo.est ? 0.80 : 0.90;
         const ceWeight = 1 - baseWeight;
-        const weighted = Math.round(tornInfo.val * baseWeight + ceBaseline * ceWeight + expBoost);
-        return Math.max(1, Math.min(99, weighted));
+        const rawWeighted = Math.round(tornInfo.val * baseWeight + ceBaseline * ceWeight + expBoost);
+        const clamped = Math.max(tornInfo.val - 4, Math.min(tornInfo.val + 4, rawWeighted));
+        return Math.max(1, Math.min(99, clamped));
       }
 
-      const expBoost = Math.min(5, runs * 1.0 + Math.min(2.5, totalRuns * 0.2));
-      return Math.max(1, Math.min(99, Math.round(ceBaseline + expBoost)));
+      const expBoost = Math.min(4, runs * 0.8 + Math.min(2, totalRuns * 0.15));
+      return Math.max(20, Math.min(90, Math.round(ceBaseline + expBoost)));
     }
 
     function getMultiFactorCpr(uid, roleKey) {
       const exactEntry = db.cprHistory[uid]?.[roleKey];
       const runs = db.roleRunCounts[uid]?.[roleKey] || 0;
-      if (exactEntry && typeof exactEntry.cpr === 'number') {
+      if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0) {
         const srcTag = exactEntry.source === 'personal' ? 'Personal Key' : (exactEntry.source === 'active' ? 'Live Slot' : 'Completed Log');
         return { val: exactEntry.cpr, est: false, runs, source: srcTag };
       }
@@ -1154,7 +1172,7 @@
               db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
               if (db.members[uid]) db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
             }
-            if (typeof s.checkpoint_pass_rate === 'number') {
+            if (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const existing = db.cprHistory[uid][rk];
               if (!existing || crimeTs >= (existing.updated || 0)) {
@@ -1174,7 +1192,7 @@
               const joinedSec = s.user?.joined_at || c.created_at;
               if (joinedSec) recordLastJoined(uid, Number(joinedSec) * 1000, c.name, s.position);
             }
-            if (uid && typeof s.checkpoint_pass_rate === 'number') {
+            if (uid && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${s.position}`;
               db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: Date.now(), source: 'active' };
@@ -1248,13 +1266,31 @@
         const uid = uRes.player_id || uRes.profile?.id;
         const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
         let imported = 0;
+        if (!db.crimeTiers) db.crimeTiers = {};
         (cRes.crimes || []).forEach(c => {
+          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
-            const cpr = s.user?.id === uid ? s.checkpoint_pass_rate : (!s.user && typeof s.checkpoint_pass_rate === 'number' ? s.checkpoint_pass_rate : null);
-            if (typeof cpr === 'number') {
+            // For open slots (!s.user) or slots occupied by the authenticated user,
+            // Torn returns the caller's CPR in checkpoint_pass_rate.
+            const isViewerSlot = s.user?.id === uid;
+            const isOpenSlot = !s.user;
+            const cpr = (isViewerSlot || isOpenSlot) && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0
+              ? s.checkpoint_pass_rate
+              : null;
+            if (typeof cpr === 'number' && cpr > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-              db.cprHistory[uid][`${c.name} :: ${s.position}`] = { cpr, crime: c.name, difficulty: c.difficulty, updated: Date.now(), source: 'personal' };
-              imported++;
+              const rk = `${c.name} :: ${s.position}`;
+              const prev = db.cprHistory[uid][rk];
+              if (!prev || prev.source === 'personal' || isViewerSlot) {
+                db.cprHistory[uid][rk] = {
+                  cpr,
+                  crime: c.name,
+                  difficulty: c.difficulty,
+                  updated: Date.now(),
+                  source: 'personal'
+                };
+                imported++;
+              }
             }
           });
         });
@@ -1291,8 +1327,9 @@
       const fullOdds = [];
       db.activeCrimes.forEach(c => {
         const slots = c.slots || [];
-        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number').map(v => v / 100);
-        if (slots.length && probs.length === slots.length) fullOdds.push(calcWinOdds(probs, retries) * 100);
+        const allFilled = slots.length > 0 && slots.every(s => Boolean(s.user?.id));
+        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number' && v > 0).map(v => v / 100);
+        if (allFilled && probs.length === slots.length) fullOdds.push(calcWinOdds(probs, retries) * 100);
       });
       document.getElementById('kpiWin').textContent = fullOdds.length ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%` : '—';
 
@@ -1312,43 +1349,57 @@
         const slots = c.slots || [];
         const probs = [];
         const tierVal = resolveCrimeTier(c.name, c.difficulty) ?? '?';
+        let filledCount = 0;
         const rows = slots.map(s => {
           const uid = s.user?.id;
+          if (uid) filledCount++;
           const m = uid ? db.members[uid] : null;
           const rk = `${c.name} :: ${s.position}`;
           const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
           const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
           const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
-          const cpr = s.checkpoint_pass_rate;
-          if (typeof cpr === 'number') probs.push(cpr / 100);
+          const rawCpr = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
+
+          // Only show/calculate viewer's rate on OPEN seats (!uid) — never on seats already taken by someone else
+          const myRates = (!uid && viewerUser && viewerUser.id) ? getUserRoleRates(viewerUser.id, c.name, s.position) : null;
+
+          if (uid && typeof rawCpr === 'number') {
+            probs.push(rawCpr / 100);
+          }
 
           const rightControls = [];
           if (!uid) {
             rightControls.push(`<a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer" title="Open Torn Organized Crimes tab to join ${escapeHtml(c.name)} (${escapeHtml(s.position)})">Join OC &nearr;</a>`);
-          }
-
-          if (typeof cpr === 'number') {
-            const wSlotted = uid ? getWeightedOcEstimate(uid, rk, { val: cpr, est: false }) : null;
-            rightControls.push(`<span class="badge ${getBadge(cpr)}">Torn ${cpr}%</span>`);
-            if (wSlotted !== null) rightControls.push(`<span class="badge info">W ${wSlotted}%</span>`);
-          } else if (uid) {
+            if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number' && myRates.tornInfo.val > 0) {
+              const tVal = myRates.tornInfo.val;
+              const tPrefix = myRates.tornInfo.est ? '~' : '';
+              rightControls.push(`<span class="badge ${myRates.tornInfo.est ? 'est' : getBadge(tVal)}">Torn ${tPrefix}${tVal}%</span>`);
+              rightControls.push(`<span class="badge info">W ${myRates.wEst}%</span>`);
+            } else if (myRates) {
+              rightControls.push(`<span class="badge info">W ${myRates.wEst}%</span>`);
+            }
+          } else if (typeof rawCpr === 'number') {
+            const wSlotted = getWeightedOcEstimate(uid, rk, { val: rawCpr, est: false });
+            rightControls.push(`<span class="badge ${getBadge(rawCpr)}">Torn ${rawCpr}%</span>`);
+            rightControls.push(`<span class="badge info">W ${wSlotted}%</span>`);
+          } else {
             rightControls.push(`<span class="badge warn">Slotted</span>`);
           }
 
           let myRateSub = '';
-          if (viewerUser && viewerUser.id) {
-            const myRates = getUserRoleRates(viewerUser.id, c.name, s.position);
-            if (myRates) {
-              const myTornStr = myRates.tornInfo ? `${myRates.tornInfo.est ? '~' : ''}${myRates.tornInfo.val}%` : '—';
-              myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">Your Rate (${escapeHtml(viewerUser.name)}):</span><span>Torn <strong>${myTornStr}</strong></span><span>&bull;</span><span>Weighted <strong>${myRates.wEst}%</strong></span></div>`;
-            }
+          if (!uid && myRates) {
+            const hasTorn = myRates.tornInfo && typeof myRates.tornInfo.val === 'number' && myRates.tornInfo.val > 0;
+            const myTornStr = hasTorn
+              ? `${myRates.tornInfo.est ? '~' : ''}${myRates.tornInfo.val}%`
+              : 'No Torn est';
+            myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">Your Rate (${escapeHtml(viewerUser.name)}):</span><span>Torn <strong>${myTornStr}</strong></span><span>&bull;</span><span>Weighted <strong>${myRates.wEst}%</strong></span></div>`;
           }
 
           return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
         }).join('');
 
-        let headerBadge = `<span class="badge warn">${escapeHtml(c.status || 'Recruiting')}</span>`;
-        if (probs.length > 0 && slots.length && probs.length === slots.length) {
+        let headerBadge = `<span class="badge warn">${escapeHtml(c.status || 'Recruiting')} (${filledCount}/${slots.length})</span>`;
+        if (slots.length > 0 && filledCount === slots.length && probs.length === slots.length) {
           const pct = (calcWinOdds(probs, retries) * 100).toFixed(1);
           headerBadge = `<span class="badge ${getBadge(Number(pct))}">Win Odds: ${pct}%</span>`;
         }
@@ -1513,6 +1564,7 @@
 
       grid.innerHTML = cards || '<p class="muted">No open slots need filling right now.</p>';
     }
+
   </script>
 </body>
 </html>
