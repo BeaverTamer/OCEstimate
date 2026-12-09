@@ -43,45 +43,6 @@
       padding: 0 20px;
     }
 
-    .topbar {
-      background: rgba(13, 18, 30, 0.92);
-      backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 0;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-
-    .topbar-inner {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .brand-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--primary), var(--accent));
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 14px;
-      color: #fff;
-    }
-
-    .brand h1 { font-size: 18px; font-weight: 700; }
-    .brand p { font-size: 12px; color: var(--text-muted); }
-
     .btn-row {
       display: flex;
       gap: 8px;
@@ -89,7 +50,7 @@
       align-items: center;
     }
 
-    button, .file-btn {
+    button {
       padding: 8px 13px;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -129,12 +90,6 @@
 
     .btn-ghost:hover { background: rgba(255, 255, 255, 0.12); }
 
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(239, 68, 68, 0.35);
-      color: #fca5a5;
-    }
-
     a.join-btn {
       padding: 3px 9px;
       border-radius: 999px;
@@ -159,56 +114,6 @@
       border-radius: 14px;
       padding: 18px;
       box-shadow: var(--shadow);
-    }
-
-    .control-panel {
-      margin-top: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .control-panel.collapsed .panel-body { display: none; }
-
-    .panel-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .panel-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--primary);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .panel-body {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
-    }
-
-    .control-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .input-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: 1;
-      min-width: 240px;
-      flex-wrap: wrap;
     }
 
     input[type="password"], input[type="text"], input[type="number"], select {
@@ -381,9 +286,7 @@
     .good { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
     .warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
     .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
-    .est { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px dashed rgba(168, 85, 247, 0.55); }
     .info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
-    .scout { background: rgba(236, 72, 153, 0.16); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
 
     .run-tag {
       font-size: 10px;
@@ -475,8 +378,6 @@
   </div>
 
   <main class="container">
-
-
     <div id="statusBox" class="status-bar">Loading Razers OC board...</div>
 
     <section class="kpi-grid">
@@ -546,7 +447,7 @@
               <th class="sortable" data-sort="lastJoined" onclick="setRosterSort('lastJoined')">Last Joined OC <span class="sort-ind" id="sort-lastJoined"></span></th>
               <th class="sortable" data-sort="tier" onclick="setRosterSort('tier')">Tier Range <span class="sort-ind" id="sort-tier"></span></th>
               <th class="sortable" data-sort="runs" onclick="setRosterSort('runs')">Runs <span class="sort-ind" id="sort-runs"></span></th>
-              <th>Verified &amp; Est. CPRs</th>
+              <th>Verified CPRs</th>
             </tr>
           </thead>
           <tbody id="rosterBody">
@@ -560,7 +461,7 @@
       <div class="section-bar">
         <div>
           <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
-          <p class="muted" style="font-size:12px;">Matches open seats using verified CPRs, cross-crime anchors, CE curves, and minimum CPR cutoff.</p>
+          <p class="muted" style="font-size:12px;">Matches open seats using recorded CPRs, tier brackets, and minimum CPR cutoff.</p>
         </div>
       </div>
 
@@ -568,8 +469,7 @@
         <div class="btn-row">
           <label class="muted" style="font-size:13px;">Mode:</label>
           <select id="optMode" onchange="renderOptimizer()">
-            <option value="tier_scout" selected>Tier-Matched + Scout</option>
-            <option value="tier_strict">Strict Tier-Bracket</option>
+            <option value="tier_scout" selected>Tier-Matched</option>
             <option value="max_power">Max Power</option>
           </select>
         </div>
@@ -610,11 +510,9 @@
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
     const MAX_PROCESSED_IDS = 1500;
-    const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
     const TORN_API_ORIGIN = 'https://api.torn.com/';
     const TORN_OC_PAGE_URL = 'https://www.torn.com/factions.php?step=your#/tab=crimes';
 
-    // Purge any legacy stored API keys on load so no keys are ever stored
     try {
       localStorage.removeItem('razers_oc2_local_apikey');
       localStorage.removeItem('razers_oc2_gh_fb_cfg');
@@ -676,10 +574,10 @@
       } catch (e) {}
       return {
         members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {},
-        roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0
+        roleRunCounts: {}, lastJoinedOc: {}, crimeOutcomes: {}, userRoleOutcomes: {},
+        processedCrimeIds: [], activeCrimes: [], updatedAt: 0
       };
     })();
-
 
     let tornStatsAutoTimer = null;
     let isSyncingTornStats = false;
@@ -901,13 +799,6 @@
       renderRoster();
     }
 
-    function toggleControlPanel() {
-      const panel = document.getElementById('controlPanel');
-      const btn = document.getElementById('togglePanelBtn');
-      const collapsed = panel.classList.toggle('collapsed');
-      btn.textContent = collapsed ? 'Expand' : 'Collapse';
-    }
-
     function saveDB() {
       if (!db.lastJoinedOc || typeof db.lastJoinedOc !== 'object') db.lastJoinedOc = {};
       if (Array.isArray(db.processedCrimeIds) && db.processedCrimeIds.length > MAX_PROCESSED_IDS) {
@@ -948,6 +839,8 @@
         crimeTiers: db.crimeTiers || {},
         roleRunCounts: db.roleRunCounts || {},
         lastJoinedOc: db.lastJoinedOc || {},
+        crimeOutcomes: db.crimeOutcomes || {},
+        userRoleOutcomes: db.userRoleOutcomes || {},
         processedCrimeIds: db.processedCrimeIds || [],
         activeCrimes: db.activeCrimes || []
       };
@@ -989,6 +882,8 @@
         db.crimeTiers = remote.crimeTiers || db.crimeTiers || {};
         db.roleRunCounts = remote.roleRunCounts || db.roleRunCounts || {};
         db.lastJoinedOc = remote.lastJoinedOc || db.lastJoinedOc || {};
+        db.crimeOutcomes = remote.crimeOutcomes || db.crimeOutcomes || {};
+        db.userRoleOutcomes = remote.userRoleOutcomes || db.userRoleOutcomes || {};
         db.processedCrimeIds = Array.isArray(remote.processedCrimeIds) ? remote.processedCrimeIds : (db.processedCrimeIds || []);
         db.activeCrimes = Array.isArray(remote.activeCrimes) ? remote.activeCrimes : (db.activeCrimes || []);
         saveDB();
@@ -1050,9 +945,7 @@
       renderViewerBadge();
       loadFromFirebase();
       renderAll();
-  
 
-    // Periodic background refresh from Firebase every 60s
       setInterval(() => {
         if (!document.hidden) {
           loadFromFirebase();
@@ -1110,10 +1003,6 @@
       return !['initiated', 'in progress', 'active', 'ready', 'completed', 'expired'].includes(st);
     }
 
-    function dampedRankDelta(rankSteps) {
-      return Math.pow(Math.max(0, rankSteps), 0.72) * 1.65;
-    }
-
     function getMemberTierBand(uid, ceRank, totalMembers) {
       const hist = db.cprHistory[uid] || {};
       const qualified = [];
@@ -1137,38 +1026,6 @@
       if (pct <= 0.40) return { label: 'Tier 5–7 (CE Est)', idealTier: 6, empirical: false };
       if (pct <= 0.85) return { label: 'Tier 3–5 (CE Est)', idealTier: 4, empirical: false };
       return { label: 'Tier 1–3 (CE Est)', idealTier: 2, empirical: false };
-    }
-
-    function getRoleSpecificSkill(uid, roleName = '') {
-      const m = db.members[uid];
-      if (!m || !m.crimeCats) return null;
-      const lowerRole = roleName.toLowerCase();
-      let matchedKeys = [];
-      for (const [kw, cats] of Object.entries(ROLE_SKILL_MAP)) {
-        if (lowerRole.includes(kw)) { matchedKeys = cats; break; }
-      }
-      if (!matchedKeys.length) return m.totalSkill || 0;
-      let score = 0;
-      for (const [statKey, val] of Object.entries(m.crimeCats)) {
-        if (typeof val === 'number' && matchedKeys.some(k => statKey.toLowerCase().includes(k))) score += val;
-      }
-      return score > 0 ? score : (m.totalSkill || 0);
-    }
-
-    function computeSkillAdjustment(uid, refAnchorId, roleName) {
-      if (!refAnchorId) return 0;
-      const mySkill = getRoleSpecificSkill(uid, roleName);
-      const anchorSkill = getRoleSpecificSkill(refAnchorId, roleName);
-      if (typeof mySkill === 'number' && typeof anchorSkill === 'number' && anchorSkill > 0 && mySkill > 0) {
-        const ratio = Math.max(0.25, Math.min(4.0, mySkill / anchorSkill));
-        return Math.max(-7, Math.min(7, Math.log2(ratio) * 3.5));
-      }
-      return 0;
-    }
-
-    function getCrossCrimeSelfAnchor() {
-      // No synthetic cross-crime guesses
-      return null;
     }
 
     let viewerUser = (() => {
@@ -1220,11 +1077,6 @@
       };
     }
 
-    function getWeightedOcEstimate() {
-      // No synthetic weighted guesses
-      return null;
-    }
-
     function getEmpiricalRoleRate(uid, roleKey) {
       const uRec = uid ? db.userRoleOutcomes?.[uid]?.[roleKey] : null;
       if (uRec && uRec.total >= 2) {
@@ -1247,22 +1099,18 @@
 
     function calcTrueCrimeSuccessRate(crime, slots, retries = 2) {
       const rkList = (slots || []).map(s => `${crime.name} :: ${s.position}`);
-      const cprProbs = (slots || [])
-        .map(s => {
-          const uid = s.user?.id;
-          const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
-          if (direct !== null) return direct / 100;
-          if (uid) {
-            const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
-            if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
-          }
-          return null;
-        });
+      const cprProbs = (slots || []).map(s => {
+        const uid = s.user?.id;
+        const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
+        if (direct !== null) return direct / 100;
+        if (uid) {
+          const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
+          if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
+        }
+        return null;
+      });
 
-      const empRates = rkList
-        .map(rk => getEmpiricalRoleRate(null, rk))
-        .filter(Boolean);
-
+      const empRates = rkList.map(rk => getEmpiricalRoleRate(null, rk)).filter(Boolean);
       const hasAllCprs = cprProbs.length > 0 && cprProbs.every(p => typeof p === 'number');
       const retryOdds = hasAllCprs ? calcWinOdds(cprProbs, retries) : null;
       const empAvg = empRates.length
@@ -1270,7 +1118,6 @@
         : null;
 
       if (retryOdds !== null && empAvg !== null) {
-        // Blend model retry probability with observed faction completion rate for this crime/role
         const blended = (retryOdds * 0.65) + (empAvg * 0.35);
         return { rate: Number((blended * 100).toFixed(1)), basis: 'CPR + Faction History' };
       }
@@ -1346,6 +1193,8 @@
 
         if (!db.crimeTiers) db.crimeTiers = {};
         if (!db.lastJoinedOc) db.lastJoinedOc = {};
+        if (!db.crimeOutcomes) db.crimeOutcomes = {};
+        if (!db.userRoleOutcomes) db.userRoleOutcomes = {};
 
         const validIds = new Set();
         (mRes.members || []).forEach(m => {
@@ -1359,8 +1208,6 @@
         db.ceOrder = ceRes.crimeexp || [];
         db.ceOrder.forEach((uid, idx) => { if (db.members[uid]) db.members[uid].ceRank = idx + 1; });
 
-        if (!db.crimeOutcomes) db.crimeOutcomes = {};
-        if (!db.userRoleOutcomes) db.userRoleOutcomes = {};
         const processedSet = new Set(db.processedCrimeIds || []);
         const completedList = [...(compRes.crimes || [])].sort((a, b) => (a.executed_at || a.ready_at || a.id || 0) - (b.executed_at || b.ready_at || b.id || 0));
         completedList.forEach(c => {
@@ -1387,7 +1234,7 @@
               }
             }
           });
-        });
+
           const stLower = String(c.status || '').toLowerCase();
           const isSuccess = ['completed', 'success', 'succeeded', 'passed'].includes(stLower) || (c.success === true);
           const isFail = ['failed', 'fail', 'critical fail', 'aborted'].includes(stLower) || (c.success === false);
@@ -1534,7 +1381,7 @@
         renderAll();
         scheduleFirebaseSave();
         if (!opts.background) {
-          notify(`Authenticated as ${uname} (ID ${uid}) — showing your rates & weighted estimates automatically (${imported} direct CPRs from API).`);
+          notify(`Authenticated as ${uname} (ID ${uid}) — imported ${imported} direct CPRs from API.`);
         }
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
@@ -1584,7 +1431,6 @@
       }
       grid.innerHTML = db.activeCrimes.map(c => {
         const slots = c.slots || [];
-        const probs = [];
         const tierVal = resolveCrimeTier(c.name, c.difficulty) ?? '?';
         let filledCount = 0;
         const rows = slots.map(s => {
@@ -1597,12 +1443,7 @@
           const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
           const rawCpr = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
 
-          // Only show viewer's own fetched rate on OPEN seats (!uid) — never on seats taken by someone else
           const myRates = (!uid && viewerUser && viewerUser.id) ? getUserRoleRates(viewerUser.id, c.name, s.position) : null;
-
-          if (uid && typeof rawCpr === 'number') {
-            probs.push(rawCpr / 100);
-          }
 
           const rightControls = [];
           if (!uid) {
@@ -1657,10 +1498,10 @@
       const q = document.getElementById('searchBox').value.trim().toLowerCase();
       const total = db.ceOrder.length;
       if (!total) {
-        body.innerHTML = '<tr><td colspan="7" class="muted">No roster loaded yet.</td></tr>';
+        body.innerHTML = '<tr><td colspan="6" class="muted">No roster loaded yet.</td></tr>';
         return;
       }
-      const roleName = roleFilter !== 'ALL' ? (roleFilter.split('::')[1]?.trim() || '') : '';
+
       const rowsData = db.ceOrder.map((uid, idx) => {
         const ceNum = idx + 1;
         const m = db.members[uid] || { name: `ID ${uid}` };
@@ -1712,17 +1553,6 @@
           } else {
             cprCell = '<span class="muted">&mdash;</span>';
           }
-        }
-
-        return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong> <span class="muted" title="Weighted OC Estimate">w:${wEst}%</span></span>`;
-          }).join('') : '<span class="muted">No observed slots yet</span>';
-        } else {
-          const info = getMultiFactorCpr(uid, roleFilter);
-          const wEst = getWeightedOcEstimate(uid, roleFilter, info);
-          const tornTag = info
-            ? `<span class="badge ${info.est ? 'est' : getBadge(info.val)}">${info.est ? '~' : ''}${info.val}%</span>`
-            : '<span class="muted">No Torn est</span>';
-          cprCell = `${tornTag} <span class="badge info" title="Weighted OC Estimate">W: ${wEst}%</span>`;
         }
 
         return `
@@ -1805,7 +1635,6 @@
 
       grid.innerHTML = cards || '<p class="muted">No open slots need filling right now.</p>';
     }
-
   </script>
 </body>
 </html>
