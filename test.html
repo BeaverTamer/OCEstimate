@@ -462,7 +462,8 @@
         </div>
         <div class="btn-row">
           <span id="viewerBadge" class="badge info" style="display:none;"></span>
-          <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="toggleTornStatsImport()">Import Torn Stats CPRs</button>
+          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundTornStatsSync()" />
+          <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="syncTornStatsCpr({ background: false })">Sync Torn Stats</button>
           <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Mgmt/Faction Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundFactionSync()" />
           <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll({ background: false })">Sync</button>
           <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Skills</button>
@@ -473,24 +474,6 @@
 
   <main class="container">
 
-
-    <div id="tornStatsImportPanel" class="card" style="display:none; margin-top:12px; border-color: rgba(16, 185, 129, 0.4);">
-      <div class="panel-header" style="margin-bottom:8px;">
-        <span class="panel-title" style="color:#34d399;">Import Faction CPRs from Torn Stats</span>
-        <div class="btn-row">
-          <a class="join-btn" href="https://www.tornstats.com/factions/crimes" target="_blank" rel="noopener noreferrer">Open Torn Stats Faction Crimes &nearr;</a>
-          <button type="button" class="btn-ghost" style="padding:4px 10px; font-size:12px;" onclick="toggleTornStatsImport()">Close</button>
-        </div>
-      </div>
-      <p class="muted" style="font-size:12px; margin-bottom:8px;">
-        Torn Stats does not expose OC 2.0 CPRs via public REST API (all <code>/api/v2/...</code> crime routes return 404). Instead, open your Torn Stats faction crimes page, press <strong>Ctrl+A</strong> then <strong>Ctrl+C</strong> (or paste Torn Stats JSON), and paste below—or install the updated userscript to auto-sync straight from Torn Stats to Firebase.
-      </p>
-      <textarea id="tornStatsPasteBox" rows="4" placeholder="Paste copied Torn Stats Faction Crimes page text or JSON here..." style="width:100%; background:rgba(9,13,22,0.9); border:1px solid var(--border); color:var(--text-main); border-radius:8px; padding:10px; font-size:12px; font-family:monospace; resize:vertical;"></textarea>
-      <div class="btn-row" style="margin-top:8px; justify-content:flex-end;">
-        <button type="button" class="btn-ghost" onclick="document.getElementById('tornStatsPasteBox').value=''">Clear</button>
-        <button type="button" class="btn-emerald" onclick="parseAndImportTornStats()">Parse &amp; Save to Board</button>
-      </div>
-    </div>
 
     <div id="statusBox" class="status-bar">Loading Razers OC board...</div>
 
@@ -696,15 +679,16 @@
     })();
 
 
-    function toggleTornStatsImport() {
-      const panel = document.getElementById('tornStatsImportPanel');
-      if (!panel) return;
-      const isHidden = panel.style.display === 'none';
-      panel.style.display = isHidden ? 'block' : 'none';
-      if (isHidden) {
-        const box = document.getElementById('tornStatsPasteBox');
-        if (box) box.focus();
-      }
+    let tornStatsAutoTimer = null;
+    let isSyncingTornStats = false;
+
+    function queueBackgroundTornStatsSync() {
+      if (tornStatsAutoTimer) clearTimeout(tornStatsAutoTimer);
+      const raw = document.getElementById('tornStatsKey').value.trim();
+      if (!/^[A-Za-z0-9_]{8,48}$/.test(raw)) return;
+      tornStatsAutoTimer = setTimeout(() => {
+        syncTornStatsCpr({ background: true });
+      }, 750);
     }
 
     function normalizeRoleName(str) {
@@ -736,151 +720,134 @@
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     }
 
-    function resolveMemberUidByNameOrId(token) {
-      const clean = String(token || '').trim();
-      if (!clean) return null;
-      const idMatch = clean.match(/\[(\d+)\]/) || clean.match(/^(\d{4,10})$/);
-      if (idMatch) {
-        const num = Number(idMatch[1]);
-        if (db.members[num] || db.ceOrder.includes(num)) return num;
+    async function syncTornStatsCpr(opts = {}) {
+      if (isSyncingTornStats) return;
+      const rawKey = document.getElementById('tornStatsKey').value.trim();
+      if (!rawKey) {
+        if (!opts.background) notify('Enter a Torn Stats API key first.', true);
+        return;
       }
-      const lower = clean.replace(/\[\d+\]/g, '').trim().toLowerCase();
-      if (!lower) return null;
-      for (const [uidStr, m] of Object.entries(db.members || {})) {
-        if (m && m.name && m.name.toLowerCase() === lower) return Number(uidStr);
+      if (!/^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
+        if (!opts.background) notify('Torn Stats API key format looks invalid.', true);
+        return;
       }
-      return null;
-    }
 
-    function parseAndImportTornStats() {
-      const raw = (document.getElementById('tornStatsPasteBox')?.value || '').trim();
-      if (!raw) return notify('Paste Torn Stats text or JSON first.', true);
+      isSyncingTornStats = true;
+      const btn = document.getElementById('tornStatsBtn');
+      btn.disabled = true;
+      if (!opts.background) notify('Syncing CPRs from Torn Stats...');
 
-      if (!db.cprHistory) db.cprHistory = {};
-      let updatedCount = 0;
-      const touchedMembers = new Set();
+      try {
+        const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
+        let factionJson = null;
+        let personalJson = null;
+        let lastErr = '';
 
-      const saveCpr = (uid, rawCrime, rawRole, rateVal) => {
-        if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
-        const crimeName = matchCanonicalCrimeName(rawCrime);
-        const roleName = matchCanonicalRoleName(crimeName, rawRole);
-        if (!crimeName || !roleName) return;
-        const tier = resolveCrimeTier(crimeName);
-        if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-        const rk = `${crimeName} :: ${roleName}`;
-        db.cprHistory[uid][rk] = {
-          cpr: Math.round(rateVal),
-          crime: crimeName,
-          difficulty: tier,
-          updated: Date.now(),
-          source: 'tornstats'
-        };
-        updatedCount++;
-        touchedMembers.add(uid);
-      };
+        const fRes = await fetch(`${base}/faction/cpr`);
+        if (fRes.ok) {
+          const j = await fRes.json();
+          if (j && j.status !== false && !j.error) {
+            factionJson = j;
+          } else {
+            lastErr = j?.message || j?.error || 'Faction CPR permission denied';
+          }
+        } else {
+          lastErr = `HTTP ${fRes.status}`;
+        }
 
-      // 1. Try JSON format first
-      if (raw.startsWith('{') || raw.startsWith('[')) {
+        // Also check personal crime_pass_rates/show if faction endpoint is restricted or to include personal rates
         try {
-          const parsed = JSON.parse(raw);
-          const root = parsed.cpr || parsed.crimes || parsed.faction?.cpr || parsed.members || parsed;
-          const ingestCrimes = (uid, crimesMap) => {
-            if (!uid || !crimesMap || typeof crimesMap !== 'object') return;
+          const pRes = await fetch(`${base}/crime_pass_rates/show`);
+          if (pRes.ok) {
+            const pj = await pRes.json();
+            if (pj && pj.status !== false && !pj.error) {
+              personalJson = pj;
+            }
+          }
+        } catch (e) {}
+
+        if (!factionJson && !personalJson) {
+          throw new Error(lastErr || 'Unable to fetch CPRs from Torn Stats.');
+        }
+
+        if (!db.cprHistory) db.cprHistory = {};
+        let updatedCount = 0;
+        const touchedMembers = new Set();
+
+        const recordRate = (uid, rawCrime, rawRole, rawRate) => {
+          const rateVal = typeof rawRate === 'object' && rawRate !== null
+            ? Number(rawRate.cpr ?? rawRate.pass_rate ?? rawRate.rate ?? rawRate.value)
+            : Number(rawRate);
+          if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
+          const crimeName = matchCanonicalCrimeName(rawCrime);
+          const roleName = matchCanonicalRoleName(crimeName, rawRole);
+          if (!crimeName || !roleName) return;
+          const tier = resolveCrimeTier(crimeName);
+          if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+          const rk = `${crimeName} :: ${roleName}`;
+          db.cprHistory[uid][rk] = {
+            cpr: Math.round(rateVal),
+            crime: crimeName,
+            difficulty: tier,
+            updated: Date.now(),
+            source: 'tornstats'
+          };
+          updatedCount++;
+          touchedMembers.add(uid);
+        };
+
+        const ingestMemberMap = (container) => {
+          if (!container || typeof container !== 'object') return;
+          Object.entries(container).forEach(([uidKey, userVal]) => {
+            const uid = Number(uidKey);
+            if (!uid || !userVal || typeof userVal !== 'object') return;
+            const crimesMap = (userVal.cpr && typeof userVal.cpr === 'object')
+              ? userVal.cpr
+              : ((userVal.crimes && typeof userVal.crimes === 'object') ? userVal.crimes : userVal);
             Object.entries(crimesMap).forEach(([cName, rolesObj]) => {
               if (!rolesObj || typeof rolesObj !== 'object') return;
-              Object.entries(rolesObj).forEach(([rName, rVal]) => {
-                const num = typeof rVal === 'object' && rVal !== null ? Number(rVal.cpr ?? rVal.pass_rate ?? rVal.rate ?? rVal.value) : Number(rVal);
-                saveCpr(uid, cName, rName, num);
-              });
+              Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(uid, cName, rName, rVal));
             });
-          };
-          const topKeys = Object.keys(root || {});
-          if (topKeys.some(k => KNOWN_CRIME_TIERS[k.trim().toLowerCase()] !== undefined) && viewerUser?.id) {
-            ingestCrimes(viewerUser.id, root);
-          } else if (root && typeof root === 'object') {
-            Object.entries(root).forEach(([uidKey, uVal]) => {
-              const uid = Number(uidKey);
-              if (!uid || !uVal || typeof uVal !== 'object') return;
-              ingestCrimes(uid, uVal.cpr || uVal.crimes || uVal);
-            });
-          }
-        } catch (e) {
-          // Fall through to text parser
+          });
+        };
+
+        if (factionJson) {
+          const fRoot = factionJson.cpr || factionJson.faction?.cpr || factionJson.members || factionJson;
+          ingestMemberMap(fRoot);
         }
-      }
 
-      // 2. Parse copied Torn Stats web page text / tables
-      if (updatedCount === 0) {
-        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        let currentCrime = '';
-        let currentHeaders = [];
-
-        for (const line of lines) {
-          const low = line.toLowerCase();
-          // Detect crime heading line
-          const matchedCrimeKey = Object.keys(KNOWN_CRIME_TIERS).find(k => low === k || low.startsWith(k + ' (') || low.startsWith(k + ' -') || low.startsWith(k + '\t'));
-          if (matchedCrimeKey && !/\d+%/.test(line)) {
-            currentCrime = matchCanonicalCrimeName(matchedCrimeKey);
-            currentHeaders = [];
-            continue;
-          }
-
-          const cols = line.split(/\t+|\s{2,}/).map(c => c.trim()).filter(Boolean);
-          if (!cols.length) continue;
-
-          // Detect table header row with role names (e.g. "Member | Picklock | Muscle | Driver")
-          if (currentCrime && cols.length >= 2 && !cols.some(c => /^\d{1,3}%$/.test(c))) {
-            const firstLow = cols[0].toLowerCase();
-            if (['member', 'player', 'name', 'user'].includes(firstLow)) {
-              currentHeaders = cols.slice(1);
-              continue;
-            }
-          }
-
-          // Case A: Table row with member name in col 0 and percentages in subsequent columns
-          if (currentCrime && currentHeaders.length > 0 && cols.length >= 2) {
-            const uid = resolveMemberUidByNameOrId(cols[0]);
-            if (uid) {
-              for (let i = 1; i < cols.length && i - 1 < currentHeaders.length; i++) {
-                const pctMatch = cols[i].match(/^(\d{1,3})%?$/);
-                if (pctMatch) {
-                  saveCpr(uid, currentCrime, currentHeaders[i - 1], Number(pctMatch[1]));
-                }
+        if (personalJson) {
+          const pRoot = personalJson.cpr || personalJson.crime_pass_rates || personalJson.crimes || personalJson;
+          const pUid = Number(personalJson.user_id || personalJson.player_id || viewerUser?.id || 0);
+          if (pUid && pRoot && typeof pRoot === 'object') {
+            const firstVal = Object.values(pRoot)[0];
+            if (firstVal && typeof firstVal === 'object' && !Array.isArray(firstVal)) {
+              const nestedKeys = Object.keys(firstVal);
+              if (nestedKeys.some(k => KNOWN_CRIME_TIERS[k.trim().toLowerCase()] !== undefined)) {
+                ingestMemberMap(pRoot);
+              } else {
+                Object.entries(pRoot).forEach(([cName, rolesObj]) => {
+                  if (!rolesObj || typeof rolesObj !== 'object') return;
+                  Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(pUid, cName, rName, rVal));
+                });
               }
-              continue;
-            }
-          }
-
-          // Case B: Inline pattern like "MemberName - Guardian Angels - Hustler: 78%" or "Hustler: 78%" (for viewerUser)
-          const inlineMatch = line.match(/^(?:(.+?)\s*[-|:]\s*)?([A-Za-z' ]+?)\s*[-|:]\s*([A-Za-z0-9# ]+?)\s*[-|:]\s*(\d{1,3})%$/);
-          if (inlineMatch) {
-            const uid = inlineMatch[1] ? resolveMemberUidByNameOrId(inlineMatch[1]) : viewerUser?.id;
-            const cName = KNOWN_CRIME_TIERS[inlineMatch[2].trim().toLowerCase()] ? inlineMatch[2] : currentCrime;
-            if (uid && cName) {
-              saveCpr(uid, cName, inlineMatch[3], Number(inlineMatch[4]));
-              continue;
-            }
-          }
-
-          // Case C: Personal CPR line under a crime heading: "Hustler 78%" or "Hustler: 78%"
-          if (currentCrime && viewerUser?.id) {
-            const rolePct = line.match(/^([A-Za-z0-9# ]+?)[:\s\t]+(\d{1,3})%$/);
-            if (rolePct) {
-              saveCpr(viewerUser.id, currentCrime, rolePct[1], Number(rolePct[2]));
             }
           }
         }
-      }
 
-      if (updatedCount === 0) {
-        return notify('Could not find any CPR percentages in pasted text. Make sure member names match your roster and percentages are included.', true);
+        saveDB();
+        renderAll();
+        scheduleFirebaseSave();
+        if (!opts.background) {
+          const scopeLabel = factionJson ? 'faction' : 'personal';
+          notify(`Synced ${updatedCount} Torn Stats ${scopeLabel} CPR(s) across ${touchedMembers.size} member(s) and saved to board.`);
+        }
+      } catch (e) {
+        notify(`Torn Stats error: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+        isSyncingTornStats = false;
       }
-
-      saveDB();
-      renderAll();
-      scheduleFirebaseSave();
-      document.getElementById('tornStatsImportPanel').style.display = 'none';
-      notify(`Imported ${updatedCount} Torn Stats CPR(s) across ${touchedMembers.size} member(s) and saved to shared board.`);
     }
 
     let factionAutoTimer = null;
