@@ -986,7 +986,8 @@
         }
       }
       if (!best) return null;
-      const shift = best.tierGap >= 0 ? best.tierGap * 6.0 : best.tierGap * 7.0;
+      const tierPenalty = targetTier >= 5 ? (targetTier - 4) * 5.5 : 0;
+      const shift = (best.tierGap >= 0 ? best.tierGap * 6.0 : best.tierGap * 8.5) - tierPenalty * 0.35;
       return {
         val: Math.max(1, Math.min(99, Math.round(best.cpr + shift))),
         sourceLabel: `Self ${targetRoleName} T${best.sourceTier} (${best.cpr}%)`
@@ -1049,11 +1050,11 @@
       const ceBaseline = Math.round(50 + cePct * 35);
 
       if (tornInfo && typeof tornInfo.val === 'number' && tornInfo.val > 0) {
-        const expBoost = Math.min(3, runs * 0.6 + Math.min(1.5, totalRuns * 0.1));
-        const baseWeight = tornInfo.est ? 0.80 : 0.90;
+        const expBoost = Math.min(2, runs * 0.4 + Math.min(1, totalRuns * 0.05));
+        const baseWeight = tornInfo.est ? 0.95 : 0.92;
         const ceWeight = 1 - baseWeight;
         const rawWeighted = Math.round(tornInfo.val * baseWeight + ceBaseline * ceWeight + expBoost);
-        const clamped = Math.max(tornInfo.val - 4, Math.min(tornInfo.val + 4, rawWeighted));
+        const clamped = Math.max(tornInfo.val - 2, Math.min(tornInfo.val + 2, rawWeighted));
         return Math.max(1, Math.min(99, clamped));
       }
 
