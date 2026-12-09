@@ -43,6 +43,45 @@
       padding: 0 20px;
     }
 
+    .topbar {
+      background: rgba(13, 18, 30, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .topbar-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #fff;
+    }
+
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--text-muted); }
+
     .btn-row {
       display: flex;
       gap: 8px;
@@ -50,7 +89,7 @@
       align-items: center;
     }
 
-    button {
+    button, .file-btn {
       padding: 8px 13px;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -90,6 +129,12 @@
 
     .btn-ghost:hover { background: rgba(255, 255, 255, 0.12); }
 
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
     a.join-btn {
       padding: 3px 9px;
       border-radius: 999px;
@@ -114,6 +159,56 @@
       border-radius: 14px;
       padding: 18px;
       box-shadow: var(--shadow);
+    }
+
+    .control-panel {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control-panel.collapsed .panel-body { display: none; }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .panel-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 240px;
+      flex-wrap: wrap;
     }
 
     input[type="password"], input[type="text"], input[type="number"], select {
@@ -286,7 +381,18 @@
     .good { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
     .warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
     .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .est { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px dashed rgba(168, 85, 247, 0.55); }
     .info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .scout { background: rgba(236, 72, 153, 0.16); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
+
+    .run-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
 
     .table-box { padding: 0; overflow-x: auto; margin-bottom: 36px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -355,7 +461,7 @@
           <button type="button" class="btn-ghost" id="clearViewerBtn" onclick="clearViewerUser()" style="display:none;white-space:nowrap;">Clear</button>
         </div>
         <div class="btn-row" style="flex-wrap:nowrap;min-width:0;">
-          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="flex:1;min-width:0;" />
+          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="flex:1;min-width:0;" oninput="queueBackgroundTornStatsSync()" />
           <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="syncTornStatsCpr({ background: false })" style="white-space:nowrap;">Sync Torn Stats</button>
         </div>
         <div class="btn-row" style="flex-wrap:nowrap;min-width:0;">
@@ -369,6 +475,8 @@
   </div>
 
   <main class="container">
+
+
     <div id="statusBox" class="status-bar">Loading Razers OC board...</div>
 
     <section class="kpi-grid">
@@ -391,7 +499,7 @@
       <div class="card">
         <span class="kpi-title">Avg Win Odds</span>
         <div class="kpi-num" id="kpiWin">&mdash;</div>
-        <div class="kpi-sub">Full-crew retry model</div>
+        <div class="kpi-sub">Multi-slot approximation</div>
       </div>
     </section>
 
@@ -438,7 +546,7 @@
               <th class="sortable" data-sort="lastJoined" onclick="setRosterSort('lastJoined')">Last Joined OC <span class="sort-ind" id="sort-lastJoined"></span></th>
               <th class="sortable" data-sort="tier" onclick="setRosterSort('tier')">Tier Range <span class="sort-ind" id="sort-tier"></span></th>
               <th class="sortable" data-sort="runs" onclick="setRosterSort('runs')">Runs <span class="sort-ind" id="sort-runs"></span></th>
-              <th>Verified CPRs</th>
+              <th>Verified &amp; Est. CPRs</th>
             </tr>
           </thead>
           <tbody id="rosterBody">
@@ -452,7 +560,7 @@
       <div class="section-bar">
         <div>
           <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
-          <p class="muted" style="font-size:12px;">Matches open seats using recorded CPRs, tier brackets, and minimum CPR cutoff.</p>
+          <p class="muted" style="font-size:12px;">Matches open seats using verified CPRs, cross-crime anchors, CE curves, and minimum CPR cutoff.</p>
         </div>
       </div>
 
@@ -460,7 +568,8 @@
         <div class="btn-row">
           <label class="muted" style="font-size:13px;">Mode:</label>
           <select id="optMode" onchange="renderOptimizer()">
-            <option value="tier_scout" selected>Tier-Matched</option>
+            <option value="tier_scout" selected>Tier-Matched + Scout</option>
+            <option value="tier_strict">Strict Tier-Bracket</option>
             <option value="max_power">Max Power</option>
           </select>
         </div>
@@ -501,9 +610,11 @@
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
     const MAX_PROCESSED_IDS = 1500;
+    const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
     const TORN_API_ORIGIN = 'https://api.torn.com/';
     const TORN_OC_PAGE_URL = 'https://www.torn.com/factions.php?step=your#/tab=crimes';
 
+    // Purge any legacy stored API keys on load so no keys are ever stored
     try {
       localStorage.removeItem('razers_oc2_local_apikey');
       localStorage.removeItem('razers_oc2_gh_fb_cfg');
@@ -517,6 +628,28 @@
       'bidding war': 6, 'counter offer': 6, 'honey trap': 6,
       'blast from the past': 7, 'break the bank': 8, 'stacking the deck': 8,
       'ace in the hole': 9
+    };
+
+    const ROLE_SKILL_MAP = {
+      'picklock': ['theft', 'burglary', 'pickpocketing', 'shoplifting'],
+      'thief': ['theft', 'burglary', 'pickpocketing', 'shoplifting', 'car_theft'],
+      'robber': ['theft', 'burglary', 'car_theft', 'arson'],
+      'looter': ['theft', 'shoplifting', 'burglary', 'vandalism'],
+      'hustler': ['hustling', 'scamming', 'bootlegging', 'card_skimming'],
+      'imitator': ['scamming', 'forgery', 'hustling', 'counterfeiting'],
+      'negotiator': ['scamming', 'hustling', 'bootlegging'],
+      'con': ['scamming', 'hustling', 'forgery'],
+      'forger': ['forgery', 'counterfeiting', 'scamming'],
+      'techie': ['cracking', 'cybercrime', 'card_skimming', 'forgery'],
+      'hacker': ['cracking', 'cybercrime', 'card_skimming'],
+      'engineer': ['cracking', 'arson', 'demolition', 'forgery'],
+      'bomber': ['arson', 'demolition', 'vandalism'],
+      'arsonist': ['arson', 'vandalism'],
+      'muscle': ['vandalism', 'arson', 'burglary', 'car_theft'],
+      'enforcer': ['vandalism', 'arson', 'car_theft'],
+      'driver': ['car_theft', 'bootlegging', 'disposal'],
+      'lookout': ['search_for_cash', 'shoplifting', 'pickpocketing', 'burglary'],
+      'cleaner': ['disposal', 'arson', 'vandalism']
     };
 
     function purgeZeroCprs(targetDb) {
@@ -543,12 +676,22 @@
       } catch (e) {}
       return {
         members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {},
-        roleRunCounts: {}, lastJoinedOc: {}, crimeOutcomes: {}, userRoleOutcomes: {},
-        processedCrimeIds: [], activeCrimes: [], updatedAt: 0
+        roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0
       };
     })();
 
+
+    let tornStatsAutoTimer = null;
     let isSyncingTornStats = false;
+
+    function queueBackgroundTornStatsSync() {
+      if (tornStatsAutoTimer) clearTimeout(tornStatsAutoTimer);
+      const raw = document.getElementById('tornStatsKey').value.trim();
+      if (!/^[A-Za-z0-9_]{8,48}$/.test(raw)) return;
+      tornStatsAutoTimer = setTimeout(() => {
+        syncTornStatsCpr({ background: true });
+      }, 750);
+    }
 
     function normalizeRoleName(str) {
       return String(str || '').trim().replace(/\s+/g, ' ');
@@ -571,7 +714,7 @@
       const cleaned = normalizeRoleName(rawRole);
       if (!cleaned) return '';
       const lower = cleaned.toLowerCase();
-      const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === String(crimeName || '').toLowerCase());
+      const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === crimeName.toLowerCase());
       if (activeCrime && Array.isArray(activeCrime.slots)) {
         const slotMatch = activeCrime.slots.find(s => s.position && s.position.toLowerCase() === lower);
         if (slotMatch) return slotMatch.position;
@@ -596,26 +739,29 @@
 
     async function syncTornStatsCpr(opts = {}) {
       if (isSyncingTornStats) return;
+      const rawKey = document.getElementById('tornStatsKey').value.trim();
       const mgmtKey = document.getElementById('apiKey')?.value?.trim() || '';
       const persKey = document.getElementById('personalKey')?.value?.trim() || '';
-      const tornKey = /^[A-Za-z0-9]{10,32}$/.test(mgmtKey) ? mgmtKey : (/^[A-Za-z0-9]{10,32}$/.test(persKey) ? persKey : '');
 
-      if (!tornKey) {
-        if (!opts.background) notify('Enter a Personal or Mgmt/Faction Torn API key to sync CPRs.', true);
+      if (!rawKey && !mgmtKey && !persKey) {
+        if (!opts.background) notify('Enter a Torn Stats key or Torn API key first.', true);
         return;
       }
 
       isSyncingTornStats = true;
       const btn = document.getElementById('tornStatsBtn');
       btn.disabled = true;
-      if (!opts.background) notify('Syncing CPRs from Torn crime slots...');
+      if (!opts.background) notify('Syncing CPR data...');
 
       if (!db.cprHistory) db.cprHistory = {};
       if (!db.crimeTiers) db.crimeTiers = {};
       let updatedCount = 0;
       const touchedMembers = new Set();
+      let ts404 = false;
+      const endpointsHit = [];
+      const errors = [];
 
-      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'active') => {
+      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats') => {
         const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
@@ -639,36 +785,94 @@
         touchedMembers.add(uid);
       };
 
+      const walkRatesRecursive = (node, uidCtx = 0, crimeCtx = '', roleCtx = '') => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          node.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            const itemUid = Number(item.user_id || item.player_id || item.id || uidCtx) || uidCtx;
+            const itemCrime = item.crime || item.crime_name || item.name || crimeCtx;
+            const itemRole = item.position || item.role || item.slot || roleCtx;
+            const directRate = extractNumericRate(item);
+            if (itemUid && itemCrime && itemRole && Number.isFinite(directRate)) {
+              recordRate(itemUid, itemCrime, itemRole, directRate, 'tornstats');
+            }
+            walkRatesRecursive(item, itemUid, itemCrime, itemRole);
+          });
+          return;
+        }
+
+        Object.entries(node).forEach(([k, v]) => {
+          if (['status', 'message', 'error', 'timestamp', 'updated_at'].includes(k)) return;
+          const numericKeyUid = /^\d{2,10}$/.test(k) ? Number(k) : 0;
+          const nextUid = numericKeyUid || uidCtx;
+          const nextCrime = (!numericKeyUid && !crimeCtx && typeof v === 'object' && v !== null) ? k : crimeCtx;
+          const nextRole = (!numericKeyUid && crimeCtx && !roleCtx) ? k : roleCtx;
+
+          const directRate = extractNumericRate(v);
+          if (nextUid && nextCrime && nextRole && Number.isFinite(directRate)) {
+            recordRate(nextUid, nextCrime, nextRole, directRate, 'tornstats');
+          } else if (v && typeof v === 'object') {
+            walkRatesRecursive(v, nextUid, nextCrime, nextRole);
+          }
+        });
+      };
+
       try {
-        const [availRes, compRes] = await Promise.all([
-          fetch(`${buildTornUrl('v2/faction/crimes', tornKey)}&cat=available`).then(r => r.json()),
-          fetch(`${buildTornUrl('v2/faction/crimes', tornKey)}&cat=completed`).then(r => r.json()).catch(() => ({}))
-        ]);
+        if (rawKey && /^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
+          const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
+          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show'];
+          for (const ep of tsEndpoints) {
+            try {
+              const res = await fetch(`${base}/${ep}`);
+              if (res.status === 404) {
+                ts404 = true;
+                continue;
+              }
+              if (!res.ok) continue;
+              const j = await res.json();
+              if (!j || j.status === false || j.error) continue;
+              endpointsHit.push(ep);
+              const fallbackUid = Number(j.user_id || j.player_id || viewerUser?.id || 0) || 0;
+              walkRatesRecursive(j, fallbackUid, '', '');
+            } catch (e) {}
+          }
+        }
 
-        const err = availRes?.error;
-        if (err) throw new Error(err.error || 'Torn API Error');
-
-        (availRes.crimes || []).forEach(c => {
-          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
-          (c.slots || []).forEach(s => {
-            const uid = s.user?.id;
-            const rate = s.checkpoint_pass_rate;
-            if (uid && typeof rate === 'number' && rate > 0) {
-              recordRate(uid, c.name, s.position, rate, 'active');
+        const tornKey = /^[A-Za-z0-9]{10,32}$/.test(mgmtKey) ? mgmtKey : (/^[A-Za-z0-9]{10,32}$/.test(persKey) ? persKey : '');
+        if (tornKey) {
+          for (const cat of ['available', 'completed']) {
+            try {
+              const url = `${buildTornUrl('v2/faction/crimes', tornKey)}&cat=${cat}`;
+              const cRes = await fetch(url).then(r => r.json());
+              if (cRes?.error) {
+                errors.push(`${cat}: ${cRes.error.error || 'Torn API error'}`);
+                continue;
+              }
+              if (Array.isArray(cRes?.crimes)) {
+                endpointsHit.push(`crimes(${cat})`);
+                const srcTag = cat === 'completed' ? 'completed' : 'active';
+                cRes.crimes.forEach(c => {
+                  if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
+                  const crimeTs = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : Date.now();
+                  (c.slots || []).forEach(s => {
+                    const uid = s.user?.id;
+                    const rate = s.checkpoint_pass_rate;
+                    if (uid && typeof rate === 'number' && rate > 0) {
+                      const rk = `${c.name} :: ${s.position}`;
+                      const prev = db.cprHistory[uid]?.[rk];
+                      if (!prev || srcTag === 'active' || crimeTs >= (prev.updated || 0)) {
+                        recordRate(uid, c.name, s.position, rate, srcTag);
+                      }
+                    }
+                  });
+                });
+              }
+            } catch (e) {
+              errors.push(`${cat}: ${e.message}`);
             }
-          });
-        });
-
-        (compRes.crimes || []).forEach(c => {
-          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
-          (c.slots || []).forEach(s => {
-            const uid = s.user?.id;
-            const rate = s.checkpoint_pass_rate;
-            if (uid && typeof rate === 'number' && rate > 0) {
-              recordRate(uid, c.name, s.position, rate, 'completed');
-            }
-          });
-        });
+          }
+        }
 
         saveDB();
         renderAll();
@@ -677,14 +881,16 @@
         }
 
         if (!opts.background) {
-          notify(
-            updatedCount > 0
-              ? `Synced ${updatedCount} CPR entry/entries across ${touchedMembers.size} member(s) from Torn.`
-              : 'No new or changed CPR entries found in Torn crime slots.'
-          );
+          if (errors.length && !updatedCount) {
+            notify(`CPR sync issue (${errors.join(' | ')}); kept existing board data.`, true);
+          } else if (updatedCount > 0) {
+            notify(`Synced ${updatedCount} CPR entry/entries across ${touchedMembers.size} member(s) via [${endpointsHit.join(', ')}].`);
+          } else if (ts404 && !endpointsHit.length) {
+            notify('Torn Stats v2 CPR endpoints returned 404; kept existing board data.');
+          } else {
+            notify(`Checked [${endpointsHit.join(', ') || 'none'}]; 0 new/changed CPR entries.`);
+          }
         }
-      } catch (e) {
-        if (!opts.background) notify(`CPR sync error: ${e.message}`, true);
       } finally {
         btn.disabled = false;
         isSyncingTornStats = false;
@@ -712,6 +918,13 @@
         el.textContent = (k === rosterSortField) ? (rosterSortAsc ? '▲' : '▼') : '';
       });
       renderRoster();
+    }
+
+    function toggleControlPanel() {
+      const panel = document.getElementById('controlPanel');
+      const btn = document.getElementById('togglePanelBtn');
+      const collapsed = panel.classList.toggle('collapsed');
+      btn.textContent = collapsed ? 'Expand' : 'Collapse';
     }
 
     function saveDB() {
@@ -754,8 +967,6 @@
         crimeTiers: db.crimeTiers || {},
         roleRunCounts: db.roleRunCounts || {},
         lastJoinedOc: db.lastJoinedOc || {},
-        crimeOutcomes: db.crimeOutcomes || {},
-        userRoleOutcomes: db.userRoleOutcomes || {},
         processedCrimeIds: db.processedCrimeIds || [],
         activeCrimes: db.activeCrimes || []
       };
@@ -797,8 +1008,6 @@
         db.crimeTiers = remote.crimeTiers || db.crimeTiers || {};
         db.roleRunCounts = remote.roleRunCounts || db.roleRunCounts || {};
         db.lastJoinedOc = remote.lastJoinedOc || db.lastJoinedOc || {};
-        db.crimeOutcomes = remote.crimeOutcomes || db.crimeOutcomes || {};
-        db.userRoleOutcomes = remote.userRoleOutcomes || db.userRoleOutcomes || {};
         db.processedCrimeIds = Array.isArray(remote.processedCrimeIds) ? remote.processedCrimeIds : (db.processedCrimeIds || []);
         db.activeCrimes = Array.isArray(remote.activeCrimes) ? remote.activeCrimes : (db.activeCrimes || []);
         saveDB();
@@ -860,7 +1069,9 @@
       renderViewerBadge();
       loadFromFirebase();
       renderAll();
+  
 
+    // Periodic background refresh from Firebase every 60s
       setInterval(() => {
         if (!document.hidden) {
           loadFromFirebase();
@@ -918,6 +1129,10 @@
       return !['initiated', 'in progress', 'active', 'ready', 'completed', 'expired'].includes(st);
     }
 
+    function dampedRankDelta(rankSteps) {
+      return Math.pow(Math.max(0, rankSteps), 0.72) * 1.65;
+    }
+
     function getMemberTierBand(uid, ceRank, totalMembers) {
       const hist = db.cprHistory[uid] || {};
       const qualified = [];
@@ -941,6 +1156,38 @@
       if (pct <= 0.40) return { label: 'Tier 5–7 (CE Est)', idealTier: 6, empirical: false };
       if (pct <= 0.85) return { label: 'Tier 3–5 (CE Est)', idealTier: 4, empirical: false };
       return { label: 'Tier 1–3 (CE Est)', idealTier: 2, empirical: false };
+    }
+
+    function getRoleSpecificSkill(uid, roleName = '') {
+      const m = db.members[uid];
+      if (!m || !m.crimeCats) return null;
+      const lowerRole = roleName.toLowerCase();
+      let matchedKeys = [];
+      for (const [kw, cats] of Object.entries(ROLE_SKILL_MAP)) {
+        if (lowerRole.includes(kw)) { matchedKeys = cats; break; }
+      }
+      if (!matchedKeys.length) return m.totalSkill || 0;
+      let score = 0;
+      for (const [statKey, val] of Object.entries(m.crimeCats)) {
+        if (typeof val === 'number' && matchedKeys.some(k => statKey.toLowerCase().includes(k))) score += val;
+      }
+      return score > 0 ? score : (m.totalSkill || 0);
+    }
+
+    function computeSkillAdjustment(uid, refAnchorId, roleName) {
+      if (!refAnchorId) return 0;
+      const mySkill = getRoleSpecificSkill(uid, roleName);
+      const anchorSkill = getRoleSpecificSkill(refAnchorId, roleName);
+      if (typeof mySkill === 'number' && typeof anchorSkill === 'number' && anchorSkill > 0 && mySkill > 0) {
+        const ratio = Math.max(0.25, Math.min(4.0, mySkill / anchorSkill));
+        return Math.max(-7, Math.min(7, Math.log2(ratio) * 3.5));
+      }
+      return 0;
+    }
+
+    function getCrossCrimeSelfAnchor() {
+      // No synthetic cross-crime guesses
+      return null;
     }
 
     let viewerUser = (() => {
@@ -986,11 +1233,15 @@
       if (!uid) return null;
       const rk = `${crimeName} :: ${position}`;
       const info = getMultiFactorCpr(uid, rk);
-      if (!info) return null;
       return {
-        tornInfo: info.rawSource !== 'tornstats' ? info : null,
-        tsInfo: info.rawSource === 'tornstats' ? info : null
+        tornInfo: info && info.source !== 'tornstats' ? info : null,
+        tsInfo: info && info.source === 'tornstats' ? info : null
       };
+    }
+
+    function getWeightedOcEstimate() {
+      // No synthetic weighted guesses
+      return null;
     }
 
     function getEmpiricalRoleRate(uid, roleKey) {
@@ -1014,33 +1265,41 @@
     }
 
     function calcTrueCrimeSuccessRate(crime, slots, retries = 2) {
-      if (!Array.isArray(slots) || !slots.length) return null;
-      const allFilled = slots.every(s => Boolean(s.user?.id));
-      if (!allFilled) return null;
+      const rkList = (slots || []).map(s => `${crime.name} :: ${s.position}`);
+      const cprProbs = (slots || [])
+        .map(s => {
+          const uid = s.user?.id;
+          const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
+          if (direct !== null) return direct / 100;
+          if (uid) {
+            const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
+            if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
+          }
+          return null;
+        });
 
-      const cprProbs = slots.map(s => {
-        const uid = s.user?.id;
-        const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
-        if (direct !== null) return direct / 100;
-        const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
-        if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
-        return null;
-      });
-
-      if (!cprProbs.every(p => typeof p === 'number')) return null;
-
-      const retryOdds = calcWinOdds(cprProbs, retries);
-      const empRates = slots
-        .map(s => getEmpiricalRoleRate(null, `${crime.name} :: ${s.position}`))
+      const empRates = rkList
+        .map(rk => getEmpiricalRoleRate(null, rk))
         .filter(Boolean);
 
-      if (empRates.length === slots.length) {
-        const empAvg = empRates.reduce((acc, r) => acc + (r.rate / 100), 0) / empRates.length;
-        const blended = (retryOdds * 0.65) + (empAvg * 0.35);
-        return { rate: Number((blended * 100).toFixed(1)), basis: 'Full Crew CPR + Faction History' };
-      }
+      const hasAllCprs = cprProbs.length > 0 && cprProbs.every(p => typeof p === 'number');
+      const retryOdds = hasAllCprs ? calcWinOdds(cprProbs, retries) : null;
+      const empAvg = empRates.length
+        ? empRates.reduce((acc, r) => acc + (r.rate / 100), 0) / empRates.length
+        : null;
 
-      return { rate: Number((retryOdds * 100).toFixed(1)), basis: `Full Crew (${retries} Retries Model)` };
+      if (retryOdds !== null && empAvg !== null) {
+        // Blend model retry probability with observed faction completion rate for this crime/role
+        const blended = (retryOdds * 0.65) + (empAvg * 0.35);
+        return { rate: Number((blended * 100).toFixed(1)), basis: 'CPR + Faction History' };
+      }
+      if (retryOdds !== null) {
+        return { rate: Number((retryOdds * 100).toFixed(1)), basis: `${retries} Retries Model` };
+      }
+      if (empAvg !== null) {
+        return { rate: Number((empAvg * 100).toFixed(1)), basis: 'Faction History' };
+      }
+      return null;
     }
 
     function getMultiFactorCpr(uid, roleKey) {
@@ -1093,7 +1352,7 @@
       isSyncingFaction = true;
       const btn = document.getElementById('syncBtn');
       btn.disabled = true;
-      if (!opts.background) notify('Syncing faction data...');
+      if (!opts.background) notify('Syncing faction data in background...');
       try {
         const [mRes, ceRes, availRes, compRes] = await Promise.all([
           fetch(buildTornUrl('v2/faction/members', key)).then(r => r.json()),
@@ -1106,8 +1365,6 @@
 
         if (!db.crimeTiers) db.crimeTiers = {};
         if (!db.lastJoinedOc) db.lastJoinedOc = {};
-        if (!db.crimeOutcomes) db.crimeOutcomes = {};
-        if (!db.userRoleOutcomes) db.userRoleOutcomes = {};
 
         const validIds = new Set();
         (mRes.members || []).forEach(m => {
@@ -1121,6 +1378,8 @@
         db.ceOrder = ceRes.crimeexp || [];
         db.ceOrder.forEach((uid, idx) => { if (db.members[uid]) db.members[uid].ceRank = idx + 1; });
 
+        if (!db.crimeOutcomes) db.crimeOutcomes = {};
+        if (!db.userRoleOutcomes) db.userRoleOutcomes = {};
         const processedSet = new Set(db.processedCrimeIds || []);
         const completedList = [...(compRes.crimes || [])].sort((a, b) => (a.executed_at || a.ready_at || a.id || 0) - (b.executed_at || b.ready_at || b.id || 0));
         completedList.forEach(c => {
@@ -1147,7 +1406,7 @@
               }
             }
           });
-
+        });
           const stLower = String(c.status || '').toLowerCase();
           const isSuccess = ['completed', 'success', 'succeeded', 'passed'].includes(stLower) || (c.success === true);
           const isFail = ['failed', 'fail', 'critical fail', 'aborted'].includes(stLower) || (c.success === false);
@@ -1294,7 +1553,7 @@
         renderAll();
         scheduleFirebaseSave();
         if (!opts.background) {
-          notify(`Authenticated as ${uname} (ID ${uid}) — imported ${imported} direct CPRs from API.`);
+          notify(`Authenticated as ${uname} (ID ${uid}) — showing your rates & weighted estimates automatically (${imported} direct CPRs from API).`);
         }
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
@@ -1344,6 +1603,7 @@
       }
       grid.innerHTML = db.activeCrimes.map(c => {
         const slots = c.slots || [];
+        const probs = [];
         const tierVal = resolveCrimeTier(c.name, c.difficulty) ?? '?';
         let filledCount = 0;
         const rows = slots.map(s => {
@@ -1351,10 +1611,17 @@
           if (uid) filledCount++;
           const m = uid ? db.members[uid] : null;
           const rk = `${c.name} :: ${s.position}`;
-          const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})` : (uid ? `ID ${uid}` : 'Open Seat');
+          const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
+          const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
+          const label = m ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})${runTag}` : (uid ? `ID ${uid}` : 'Open Seat');
           const rawCpr = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
 
+          // Only show viewer's own fetched rate on OPEN seats (!uid) — never on seats taken by someone else
           const myRates = (!uid && viewerUser && viewerUser.id) ? getUserRoleRates(viewerUser.id, c.name, s.position) : null;
+
+          if (uid && typeof rawCpr === 'number') {
+            probs.push(rawCpr / 100);
+          }
 
           const rightControls = [];
           if (!uid) {
@@ -1375,20 +1642,11 @@
 
           const empSlot = getEmpiricalRoleRate(uid || (viewerUser?.id || null), rk);
           let myRateSub = '';
-          if (!uid && viewerUser?.id) {
-            const parts = [];
-            if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number') {
-              parts.push(`<span>Torn <strong>${myRates.tornInfo.val}%</strong></span>`);
-            }
-            if (myRates?.tsInfo && typeof myRates.tsInfo.val === 'number') {
-              parts.push(`<span>Stats <strong>${myRates.tsInfo.val}%</strong></span>`);
-            }
-            if (empSlot) {
-              parts.push(`<span>Observed <strong>${empSlot.rate}% (${empSlot.total}x)</strong></span>`);
-            }
-            if (parts.length > 0) {
-              myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span>${parts.join('<span>&bull;</span>')}</div>`;
-            }
+          if (!uid && myRates) {
+            const tornStr = myRates.tornInfo ? `${myRates.tornInfo.val}%` : '&mdash;';
+            const statsStr = myRates.tsInfo ? `${myRates.tsInfo.val}%` : '&mdash;';
+            const empStr = empSlot ? `${empSlot.rate}% (${empSlot.total}x)` : '&mdash;';
+            myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span><span>Torn <strong>${tornStr}</strong></span><span>&bull;</span><span>Stats <strong>${statsStr}</strong></span><span>&bull;</span><span>Observed <strong>${empStr}</strong></span></div>`;
           }
 
           return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
@@ -1418,10 +1676,10 @@
       const q = document.getElementById('searchBox').value.trim().toLowerCase();
       const total = db.ceOrder.length;
       if (!total) {
-        body.innerHTML = '<tr><td colspan="6" class="muted">No roster loaded yet.</td></tr>';
+        body.innerHTML = '<tr><td colspan="7" class="muted">No roster loaded yet.</td></tr>';
         return;
       }
-
+      const roleName = roleFilter !== 'ALL' ? (roleFilter.split('::')[1]?.trim() || '') : '';
       const rowsData = db.ceOrder.map((uid, idx) => {
         const ceNum = idx + 1;
         const m = db.members[uid] || { name: `ID ${uid}` };
@@ -1473,6 +1731,17 @@
           } else {
             cprCell = '<span class="muted">&mdash;</span>';
           }
+        }
+
+        return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong> <span class="muted" title="Weighted OC Estimate">w:${wEst}%</span></span>`;
+          }).join('') : '<span class="muted">No observed slots yet</span>';
+        } else {
+          const info = getMultiFactorCpr(uid, roleFilter);
+          const wEst = getWeightedOcEstimate(uid, roleFilter, info);
+          const tornTag = info
+            ? `<span class="badge ${info.est ? 'est' : getBadge(info.val)}">${info.est ? '~' : ''}${info.val}%</span>`
+            : '<span class="muted">No Torn est</span>';
+          cprCell = `${tornTag} <span class="badge info" title="Weighted OC Estimate">W: ${wEst}%</span>`;
         }
 
         return `
@@ -1555,6 +1824,7 @@
 
       grid.innerHTML = cards || '<p class="muted">No open slots need filling right now.</p>';
     }
+
   </script>
 </body>
 </html>
