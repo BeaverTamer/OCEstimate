@@ -409,6 +409,10 @@
       white-space: nowrap;
     }
 
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--primary); background: rgba(56, 189, 248, 0.08); }
+    .sort-ind { font-size: 10px; margin-left: 4px; color: var(--primary); }
+
     td {
       padding: 10px 12px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.05);
@@ -456,15 +460,6 @@
           <h1>Razers OC 2.0 Command Center</h1>
           <p>Background Firebase Sync &bull; Zero Stored API Keys</p>
         </div>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn-ghost" onclick="loadFromFirebase()">Refresh</button>
-        <button type="button" class="btn-ghost" onclick="exportDB()">Export</button>
-        <label class="btn-ghost file-btn">
-          Import
-          <input type="file" id="importInput" accept=".json" onchange="importDB(event)" hidden />
-        </label>
-        <button type="button" class="btn-danger" onclick="resetDB()">Reset</button>
       </div>
     </div>
   </header>
@@ -562,12 +557,12 @@
         <table>
           <thead>
             <tr>
-              <th>CE</th>
-              <th>Member</th>
-              <th>Last Joined OC</th>
-              <th>Tier Range</th>
-              <th>Runs</th>
-              <th>Skill</th>
+              <th class="sortable" data-sort="ce" onclick="setRosterSort('ce')">CE <span class="sort-ind" id="sort-ce">&#9650;</span></th>
+              <th class="sortable" data-sort="name" onclick="setRosterSort('name')">Member <span class="sort-ind" id="sort-name"></span></th>
+              <th class="sortable" data-sort="lastJoined" onclick="setRosterSort('lastJoined')">Last Joined OC <span class="sort-ind" id="sort-lastJoined"></span></th>
+              <th class="sortable" data-sort="tier" onclick="setRosterSort('tier')">Tier Range <span class="sort-ind" id="sort-tier"></span></th>
+              <th class="sortable" data-sort="runs" onclick="setRosterSort('runs')">Runs <span class="sort-ind" id="sort-runs"></span></th>
+              <th class="sortable" data-sort="skill" onclick="setRosterSort('skill')">Skill <span class="sort-ind" id="sort-skill"></span></th>
               <th>Verified &amp; Est. CPRs</th>
             </tr>
           </thead>
@@ -690,6 +685,23 @@
     let publishTimer = null;
     let isSyncingFaction = false;
     let isSyncingPersonal = false;
+    let rosterSortField = 'ce';
+    let rosterSortAsc = true;
+
+    function setRosterSort(field) {
+      if (rosterSortField === field) {
+        rosterSortAsc = !rosterSortAsc;
+      } else {
+        rosterSortField = field;
+        rosterSortAsc = (field === 'ce' || field === 'name');
+      }
+      ['ce', 'name', 'lastJoined', 'tier', 'runs', 'skill'].forEach(k => {
+        const el = document.getElementById(`sort-${k}`);
+        if (!el) return;
+        el.textContent = (k === rosterSortField) ? (rosterSortAsc ? '▲' : '▼') : '';
+      });
+      renderRoster();
+    }
 
     function toggleControlPanel() {
       const panel = document.getElementById('controlPanel');
@@ -838,6 +850,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       loadFromFirebase();
       renderAll();
+      // Periodic background refresh from Firebase every 60s
       setInterval(() => {
         if (!document.hidden && !isSyncingFaction && !isSyncingPersonal) {
           loadFromFirebase();
@@ -1233,7 +1246,7 @@
         const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number').map(v => v / 100);
         if (slots.length && probs.length === slots.length) fullOdds.push(calcWinOdds(probs, retries) * 100);
       });
-      document.getElementById('kpiWin').textContent = fullOdds.length ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%` : '\u2014';
+      document.getElementById('kpiWin').textContent = fullOdds.length ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%` : '—';
 
       renderCrimes();
       renderRoster();
@@ -1299,12 +1312,45 @@
         return;
       }
       const roleName = roleFilter !== 'ALL' ? (roleFilter.split('::')[1]?.trim() || '') : '';
-      const html = db.ceOrder.map((uid, idx) => {
+      const rowsData = db.ceOrder.map((uid, idx) => {
+        const ceNum = idx + 1;
         const m = db.members[uid] || { name: `ID ${uid}` };
-        if (q && !m.name.toLowerCase().includes(q)) return '';
-        const band = getMemberTierBand(uid, idx + 1, total);
+        const band = getMemberTierBand(uid, ceNum, total);
         const joinedInfo = db.lastJoinedOc?.[uid];
         const joinedTs = typeof joinedInfo === 'object' ? (joinedInfo.ts || 0) : (Number(joinedInfo) || 0);
+        const runs = m.totalOcRuns || 0;
+        const relSkill = getRoleSpecificSkill(uid, roleName);
+        const skillNum = typeof relSkill === 'number' && relSkill > 0 ? relSkill : 0;
+        return { uid, ceNum, m, band, joinedInfo, joinedTs, runs, skillNum };
+      }).filter(item => !q || item.m.name.toLowerCase().includes(q));
+
+      rowsData.sort((a, b) => {
+        let cmp = 0;
+        switch (rosterSortField) {
+          case 'name':
+            cmp = a.m.name.localeCompare(b.m.name, undefined, { sensitivity: 'base' });
+            break;
+          case 'lastJoined':
+            cmp = a.joinedTs - b.joinedTs;
+            break;
+          case 'tier':
+            cmp = (a.band.idealTier || 0) - (b.band.idealTier || 0) || (b.ceNum - a.ceNum);
+            break;
+          case 'runs':
+            cmp = a.runs - b.runs;
+            break;
+          case 'skill':
+            cmp = a.skillNum - b.skillNum;
+            break;
+          case 'ce':
+          default:
+            cmp = a.ceNum - b.ceNum;
+            break;
+        }
+        return rosterSortAsc ? cmp : -cmp;
+      });
+
+      const html = rowsData.map(({ uid, ceNum, m, band, joinedInfo, joinedTs, runs, skillNum }) => {
         const joinedSub = typeof joinedInfo === 'object' && joinedInfo.position ? `<div class="muted" style="font-size:10px;">${escapeHtml(joinedInfo.position)}</div>` : '';
 
         let cprCell = '';
@@ -1316,21 +1362,20 @@
           cprCell = info ? `<span class="badge ${info.est ? 'est' : getBadge(info.val)}">${info.est ? '~' : ''}${info.val}%</span>` : '<span class="muted">No anchor data</span>';
         }
 
-        const relSkill = getRoleSpecificSkill(uid, roleName);
-        const skillStr = typeof relSkill === 'number' && relSkill > 0 ? relSkill.toLocaleString() : '\u2014';
+        const skillStr = skillNum > 0 ? skillNum.toLocaleString() : '—';
 
         return `
           <tr>
-            <td><span class="rank-pill">#${idx + 1}</span></td>
+            <td><span class="rank-pill">#${ceNum}</span></td>
             <td><strong>${escapeHtml(m.name)}</strong></td>
             <td>${formatElapsedSince(joinedTs)}${joinedSub}</td>
             <td><span class="badge ${band.empirical ? 'good' : 'info'}">${escapeHtml(band.label)}</span></td>
-            <td>${m.totalOcRuns || 0}</td>
+            <td>${runs}</td>
             <td>${skillStr}</td>
             <td>${cprCell}</td>
           </tr>
         `;
-      }).filter(Boolean).join('');
+      }).join('');
       body.innerHTML = html || '<tr><td colspan="7" class="muted">No matching members.</td></tr>';
     }
 
@@ -1402,45 +1447,6 @@
       }).filter(Boolean).join('');
 
       grid.innerHTML = cards || '<p class="muted">No open slots need filling right now.</p>';
-    }
-
-    function exportDB() {
-      const blob = new Blob([JSON.stringify(getSharedPayload(), null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `razers-oc2-board-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    function importDB(e) {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file || file.size > MAX_IMPORT_BYTES) return notify('Invalid or oversized import file.', true);
-      const r = new FileReader();
-      r.onload = ev => {
-        try {
-          const data = JSON.parse(ev.target.result);
-          if (!data || typeof data !== 'object' || !data.cprHistory) throw new Error('Invalid DB file.');
-          db = { ...db, ...data };
-          saveDB();
-          renderAll();
-          scheduleFirebaseSave();
-          notify('Database imported. Saving to Firebase...');
-        } catch (err) {
-          notify(`Import error: ${err.message}`, true);
-        }
-      };
-      r.readAsText(file);
-    }
-
-    function resetDB() {
-      if (!confirm('Clear local OC board data?')) return;
-      localStorage.removeItem(DB_KEY);
-      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
-      renderAll();
-      notify('Local data cleared.');
     }
   </script>
 </body>
