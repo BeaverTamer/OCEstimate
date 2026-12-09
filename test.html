@@ -453,22 +453,24 @@
 </head>
 <body>
   <div class="container" style="padding-top:12px;">
-    <div class="card" style="padding:10px 14px;">
-      <div class="control-row">
-        <div class="input-wrap" style="min-width:220px;">
-          <input type="password" id="personalKey" autocomplete="off" spellcheck="false" placeholder="Your Torn API Key (memory only — shows your Torn &amp; Weighted role rates)..." oninput="queueBackgroundPersonalSync()" />
-          <button type="button" class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs({ background: false })">Check My Rates</button>
-          <button type="button" class="btn-ghost" id="clearViewerBtn" onclick="clearViewerUser()" style="display:none;">Clear User</button>
+    <div class="card" style="padding:12px 14px;">
+      <div class="top-bar-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;align-items:center;">
+        <div class="btn-row" style="flex-wrap:nowrap;min-width:0;">
+          <input type="password" id="personalKey" autocomplete="off" spellcheck="false" placeholder="Personal Torn Key (memory only)..." style="flex:1;min-width:0;" oninput="queueBackgroundPersonalSync()" />
+          <button type="button" class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs({ background: false })" style="white-space:nowrap;">Check My Rates</button>
+          <button type="button" class="btn-ghost" id="clearViewerBtn" onclick="clearViewerUser()" style="display:none;white-space:nowrap;">Clear</button>
         </div>
-        <div class="btn-row">
-          <span id="viewerBadge" class="badge info" style="display:none;"></span>
-          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundTornStatsSync()" />
-          <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="syncTornStatsCpr({ background: false })">Sync Torn Stats</button>
-          <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Mgmt/Faction Key (memory only)..." style="max-width:190px;" oninput="queueBackgroundFactionSync()" />
-          <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll({ background: false })">Sync</button>
-          <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()">Scan Skills</button>
+        <div class="btn-row" style="flex-wrap:nowrap;min-width:0;">
+          <input type="password" id="tornStatsKey" autocomplete="off" spellcheck="false" placeholder="Torn Stats Key (memory only)..." style="flex:1;min-width:0;" oninput="queueBackgroundTornStatsSync()" />
+          <button type="button" class="btn-emerald" id="tornStatsBtn" onclick="syncTornStatsCpr({ background: false })" style="white-space:nowrap;">Sync Torn Stats</button>
+        </div>
+        <div class="btn-row" style="flex-wrap:nowrap;min-width:0;">
+          <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Mgmt/Faction Key (memory only)..." style="flex:1;min-width:0;" oninput="queueBackgroundFactionSync()" />
+          <button type="button" class="btn-primary" id="syncBtn" onclick="syncFactionAll({ background: false })" style="white-space:nowrap;">Sync</button>
+          <button type="button" class="btn-accent" id="scanBtn" onclick="scanSkills()" style="white-space:nowrap;">Scan Skills</button>
         </div>
       </div>
+      <div id="viewerBadge" class="badge info" style="display:none;margin-top:8px;"></div>
     </div>
   </div>
 
@@ -720,6 +722,21 @@
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     }
 
+    function extractNumericRate(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+      if (typeof val === 'string') {
+        const cleaned = val.replace('%', '').trim();
+        if (!cleaned) return NaN;
+        const n = Number(cleaned);
+        return Number.isFinite(n) ? n : NaN;
+      }
+      if (val && typeof val === 'object') {
+        const cand = val.cpr ?? val.pass_rate ?? val.checkpoint_pass_rate ?? val.success_chance ?? val.chance ?? val.rate ?? val.value;
+        return extractNumericRate(cand);
+      }
+      return NaN;
+    }
+
     async function syncTornStatsCpr(opts = {}) {
       if (isSyncingTornStats) return;
       const rawKey = document.getElementById('tornStatsKey').value.trim();
@@ -741,11 +758,10 @@
       let updatedCount = 0;
       const touchedMembers = new Set();
       let ts404 = false;
+      const endpointsHit = [];
 
       const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats') => {
-        const rateVal = typeof rawRate === 'object' && rawRate !== null
-          ? Number(rawRate.cpr ?? rawRate.pass_rate ?? rawRate.checkpoint_pass_rate ?? rawRate.rate ?? rawRate.value)
-          : Number(rawRate);
+        const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
         const roleName = matchCanonicalRoleName(crimeName, rawRole);
@@ -753,36 +769,58 @@
         const tier = resolveCrimeTier(crimeName);
         if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
         const rk = `${crimeName} :: ${roleName}`;
+        const prev = db.cprHistory[uid][rk];
+        const rounded = Math.round(rateVal);
         db.cprHistory[uid][rk] = {
-          cpr: Math.round(rateVal),
+          cpr: rounded,
           crime: crimeName,
           difficulty: tier,
           updated: Date.now(),
           source: sourceName
         };
-        updatedCount++;
+        if (!prev || prev.cpr !== rounded || prev.source !== sourceName) {
+          updatedCount++;
+        }
         touchedMembers.add(uid);
       };
 
-      const ingestMemberMap = (container) => {
-        if (!container || typeof container !== 'object') return;
-        Object.entries(container).forEach(([uidKey, userVal]) => {
-          const uid = Number(uidKey);
-          if (!uid || !userVal || typeof userVal !== 'object') return;
-          const crimesMap = (userVal.cpr && typeof userVal.cpr === 'object')
-            ? userVal.cpr
-            : ((userVal.crimes && typeof userVal.crimes === 'object') ? userVal.crimes : userVal);
-          Object.entries(crimesMap).forEach(([cName, rolesObj]) => {
-            if (!rolesObj || typeof rolesObj !== 'object') return;
-            Object.entries(rolesObj).forEach(([rName, rVal]) => recordRate(uid, cName, rName, rVal, 'tornstats'));
+      const walkRatesRecursive = (node, uidCtx = 0, crimeCtx = '', roleCtx = '') => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          node.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            const itemUid = Number(item.user_id || item.player_id || item.id || uidCtx) || uidCtx;
+            const itemCrime = item.crime || item.crime_name || item.name || crimeCtx;
+            const itemRole = item.position || item.role || item.slot || roleCtx;
+            const directRate = extractNumericRate(item);
+            if (itemUid && itemCrime && itemRole && Number.isFinite(directRate)) {
+              recordRate(itemUid, itemCrime, itemRole, directRate, 'tornstats');
+            }
+            walkRatesRecursive(item, itemUid, itemCrime, itemRole);
           });
+          return;
+        }
+
+        Object.entries(node).forEach(([k, v]) => {
+          if (['status', 'message', 'error', 'timestamp', 'updated_at'].includes(k)) return;
+          const numericKeyUid = /^\d{2,10}$/.test(k) ? Number(k) : 0;
+          const nextUid = numericKeyUid || uidCtx;
+          const nextCrime = (!numericKeyUid && !crimeCtx && typeof v === 'object' && v !== null) ? k : crimeCtx;
+          const nextRole = (!numericKeyUid && crimeCtx && !roleCtx) ? k : roleCtx;
+
+          const directRate = extractNumericRate(v);
+          if (nextUid && nextCrime && nextRole && Number.isFinite(directRate)) {
+            recordRate(nextUid, nextCrime, nextRole, directRate, 'tornstats');
+          } else if (v && typeof v === 'object') {
+            walkRatesRecursive(v, nextUid, nextCrime, nextRole);
+          }
         });
       };
 
       try {
         if (rawKey && /^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
           const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
-          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show', 'faction/crimes'];
+          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show'];
           for (const ep of tsEndpoints) {
             try {
               const res = await fetch(`${base}/${ep}`);
@@ -793,15 +831,13 @@
               if (!res.ok) continue;
               const j = await res.json();
               if (!j || j.status === false || j.error) continue;
-              const root = j.cpr || j.crime_pass_rates || j.crimes || j.faction?.cpr || j;
-              if (root && typeof root === 'object') {
-                ingestMemberMap(root);
-              }
+              endpointsHit.push(ep);
+              const fallbackUid = Number(j.user_id || j.player_id || viewerUser?.id || 0) || 0;
+              walkRatesRecursive(j, fallbackUid, '', '');
             } catch (e) {}
           }
         }
 
-        // Also pull any live checkpoint_pass_rate values from Torn v2 faction crimes if a Torn key is present
         const tornKey = /^[A-Za-z0-9]{10,32}$/.test(mgmtKey) ? mgmtKey : (/^[A-Za-z0-9]{10,32}$/.test(persKey) ? persKey : '');
         if (tornKey) {
           try {
@@ -829,11 +865,11 @@
 
         if (!opts.background) {
           if (updatedCount > 0) {
-            notify(`Synced ${updatedCount} CPR rate(s) across ${touchedMembers.size} member(s) and saved to board.`);
-          } else if (ts404) {
-            notify('Torn Stats v2 CPR endpoints returned 404 for this key/endpoint; board kept existing data without error.');
+            notify(`Synced ${updatedCount} CPR entry/entries across ${touchedMembers.size} member(s) via [${endpointsHit.join(', ') || 'Torn'}].`);
+          } else if (ts404 && !endpointsHit.length) {
+            notify('Torn Stats v2 CPR endpoints returned 404; kept existing board data.');
           } else {
-            notify('No new CPR rates returned; board kept existing data.');
+            notify(`Checked Torn Stats [${endpointsHit.join(', ') || 'none'}]; 0 new/changed CPR entries.`);
           }
         }
       } finally {
