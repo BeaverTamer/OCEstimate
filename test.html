@@ -497,13 +497,14 @@
       </div>
 
       <div class="panel-body">
+        <input type="hidden" id="fbUrl" value="https://ocestimate-426f8-default-rtdb.firebaseio.com" />
+        <input type="hidden" id="fbBoard" value="razers" />
         <div class="control-row">
           <div class="input-wrap">
-            <input type="text" id="fbUrl" class="fb-url" spellcheck="false" placeholder="Dedicated OC Firebase RTDB URL (https://...-default-rtdb.firebaseio.com)" />
-            <input type="text" id="fbBoard" style="width: 130px;" spellcheck="false" value="razers" placeholder="Board ID" />
+            <span class="muted" style="font-size: 12px;">Shared Firebase DB: <code>ocestimate-426f8-default-rtdb.firebaseio.com</code> (Board: <code>razers</code>)</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="btn-ghost" id="fbLoadBtn" onclick="loadFromFirebase()">Load Shared Board</button>
+            <button type="button" class="btn-ghost" id="fbLoadBtn" onclick="loadFromFirebase()">Reload Board</button>
             <button type="button" class="btn-primary" id="fbPublishBtn" onclick="publishToFirebase()">Publish to Firebase</button>
           </div>
         </div>
@@ -533,12 +534,12 @@
 
         <div class="note-line">
           <span><strong>Security:</strong> Torn API keys stay strictly in your local browser storage and are never sent to Firebase or GitHub.</span>
-          <span class="muted">Tip: Share the GitHub URL with <code>?db=YOUR_FIREBASE_URL&amp;board=razers</code> to auto-connect members.</span>
+          <span class="muted">Connected directly to the Razers shared OC Firebase board.</span>
         </div>
       </div>
     </section>
 
-    <div id="statusBox" class="status-bar">Ready. Enter your dedicated OC Firebase RTDB URL or open with ?db=... to auto-load.</div>
+    <div id="statusBox" class="status-bar">Ready. Loading shared Razers OC board...</div>
 
     <section class="kpi-grid">
       <div class="card">
@@ -672,8 +673,7 @@
   </main>
 
   <script>
-    // Optional: Hardcode your dedicated Firebase RTDB URL below after creating it so members never have to paste it
-    const DEFAULT_FIREBASE_URL = '';
+    const DEFAULT_FIREBASE_URL = 'https://ocestimate-426f8-default-rtdb.firebaseio.com';
     const DEFAULT_BOARD_ID = 'razers';
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
@@ -902,14 +902,8 @@
         document.getElementById('apiKey').value = k;
         document.getElementById('saveKeyCheck').checked = true;
       }
-      const params = new URLSearchParams(window.location.search);
-      const paramDb = params.get('db');
-      const paramBoard = params.get('board');
-      let savedCfg = null;
-      try { savedCfg = JSON.parse(localStorage.getItem(FB_CFG_STORE) || 'null'); } catch (e) {}
-
-      const initialUrl = paramDb || savedCfg?.url || DEFAULT_FIREBASE_URL;
-      const initialBoard = paramBoard || savedCfg?.board || DEFAULT_BOARD_ID;
+      const initialUrl = DEFAULT_FIREBASE_URL;
+      const initialBoard = DEFAULT_BOARD_ID;
       document.getElementById('fbBoard').value = initialBoard;
       if (initialUrl) {
         document.getElementById('fbUrl').value = initialUrl;
