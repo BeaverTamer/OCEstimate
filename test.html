@@ -528,28 +528,6 @@
       'ace in the hole': 9
     };
 
-    const ROLE_SKILL_MAP = {
-      'picklock': ['theft', 'burglary', 'pickpocketing', 'shoplifting'],
-      'thief': ['theft', 'burglary', 'pickpocketing', 'shoplifting', 'car_theft'],
-      'robber': ['theft', 'burglary', 'car_theft', 'arson'],
-      'looter': ['theft', 'shoplifting', 'burglary', 'vandalism'],
-      'hustler': ['hustling', 'scamming', 'bootlegging', 'card_skimming'],
-      'imitator': ['scamming', 'forgery', 'hustling', 'counterfeiting'],
-      'negotiator': ['scamming', 'hustling', 'bootlegging'],
-      'con': ['scamming', 'hustling', 'forgery'],
-      'forger': ['forgery', 'counterfeiting', 'scamming'],
-      'techie': ['cracking', 'cybercrime', 'card_skimming', 'forgery'],
-      'hacker': ['cracking', 'cybercrime', 'card_skimming'],
-      'engineer': ['cracking', 'arson', 'demolition', 'forgery'],
-      'bomber': ['arson', 'demolition', 'vandalism'],
-      'arsonist': ['arson', 'vandalism'],
-      'muscle': ['vandalism', 'arson', 'burglary', 'car_theft'],
-      'enforcer': ['vandalism', 'arson', 'car_theft'],
-      'driver': ['car_theft', 'bootlegging', 'disposal'],
-      'lookout': ['search_for_cash', 'shoplifting', 'pickpocketing', 'burglary'],
-      'cleaner': ['disposal', 'arson', 'vandalism']
-    };
-
     function purgeZeroCprs(targetDb) {
       if (!targetDb || !targetDb.cprHistory) return;
       for (const uid of Object.keys(targetDb.cprHistory)) {
@@ -612,7 +590,7 @@
       const cleaned = normalizeRoleName(rawRole);
       if (!cleaned) return '';
       const lower = cleaned.toLowerCase();
-      const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === crimeName.toLowerCase());
+      const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === String(crimeName || '').toLowerCase());
       if (activeCrime && Array.isArray(activeCrime.slots)) {
         const slotMatch = activeCrime.slots.find(s => s.position && s.position.toLowerCase() === lower);
         if (slotMatch) return slotMatch.position;
@@ -1067,19 +1045,48 @@
       }
     }
 
+    function findRoleFallbackEntry(uid, crimeName, position) {
+      const hist = db.cprHistory?.[uid] || {};
+      const targetPos = String(position || '').trim().toLowerCase();
+      const targetCrime = String(crimeName || '').trim().toLowerCase();
+      let best = null;
+      for (const [rk, entry] of Object.entries(hist)) {
+        if (!entry || typeof entry.cpr !== 'number' || entry.cpr <= 0) continue;
+        const parts = rk.split('::');
+        const eCrime = String(entry.crime || parts[0] || '').trim().toLowerCase();
+        const ePos = String(parts[1] || parts[0] || '').trim().toLowerCase();
+        if (targetPos && ePos === targetPos) {
+          if (eCrime === targetCrime) return entry;
+          if (!best || (entry.updated || 0) > (best.updated || 0)) best = entry;
+        }
+      }
+      return best;
+    }
+
     function getUserRoleRates(uid, crimeName, position) {
       if (!uid) return null;
       const rk = `${crimeName} :: ${position}`;
       const info = getMultiFactorCpr(uid, rk);
+      const fallback = !info ? findRoleFallbackEntry(uid, crimeName, position) : null;
+      const resolved = info || (fallback ? {
+        val: fallback.cpr,
+        source: fallback.source === 'tornstats' ? 'Stats' : 'Torn',
+        rawSource: fallback.source || '',
+        isFallbackRole: true
+      } : null);
+
+      if (!resolved) return null;
+
       return {
-        tornInfo: info && info.source !== 'tornstats' ? info : null,
-        tsInfo: info && info.source === 'tornstats' ? info : null
+        tornInfo: resolved.rawSource !== 'tornstats' ? resolved : null,
+        tsInfo: resolved.rawSource === 'tornstats' ? resolved : null,
+        anyInfo: resolved
       };
     }
 
     function getEmpiricalRoleRate(uid, roleKey) {
       const uRec = uid ? db.userRoleOutcomes?.[uid]?.[roleKey] : null;
-      if (uRec && uRec.total >= 2) {
+      if (uRec && uRec.total >= 1) {
         return {
           rate: Math.round((uRec.pass / uRec.total) * 100),
           total: uRec.total,
@@ -1087,30 +1094,53 @@
         };
       }
       const cRec = db.crimeOutcomes?.[roleKey];
-      if (cRec && cRec.total >= 2) {
+      if (cRec && cRec.total >= 1) {
         return {
           rate: Math.round((cRec.pass / cRec.total) * 100),
           total: cRec.total,
           scope: 'faction'
         };
       }
+      // Fallback to role-wide faction outcome if exact crime::role wasn't logged yet
+      const pos = String(roleKey.split('::')[1] || '').trim().toLowerCase();
+      if (pos && db.crimeOutcomes) {
+        let pass = 0, total = 0;
+        for (const [k, rec] of Object.entries(db.crimeOutcomes)) {
+          const kPos = String(k.split('::')[1] || '').trim().toLowerCase();
+          if (kPos === pos && rec && rec.total > 0) {
+            pass += rec.pass || 0;
+            total += rec.total || 0;
+          }
+        }
+        if (total > 0) {
+          return {
+            rate: Math.round((pass / total) * 100),
+            total,
+            scope: 'role'
+          };
+        }
+      }
       return null;
     }
 
     function calcTrueCrimeSuccessRate(crime, slots, retries = 2) {
       const rkList = (slots || []).map(s => `${crime.name} :: ${s.position}`);
-      const cprProbs = (slots || []).map(s => {
-        const uid = s.user?.id;
-        const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
-        if (direct !== null) return direct / 100;
-        if (uid) {
-          const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
-          if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
-        }
-        return null;
-      });
+      const cprProbs = (slots || [])
+        .map(s => {
+          const uid = s.user?.id;
+          const direct = (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) ? s.checkpoint_pass_rate : null;
+          if (direct !== null) return direct / 100;
+          if (uid) {
+            const hist = db.cprHistory?.[uid]?.[`${crime.name} :: ${s.position}`];
+            if (hist && typeof hist.cpr === 'number' && hist.cpr > 0) return hist.cpr / 100;
+          }
+          return null;
+        });
 
-      const empRates = rkList.map(rk => getEmpiricalRoleRate(null, rk)).filter(Boolean);
+      const empRates = rkList
+        .map(rk => getEmpiricalRoleRate(null, rk))
+        .filter(Boolean);
+
       const hasAllCprs = cprProbs.length > 0 && cprProbs.every(p => typeof p === 'number');
       const retryOdds = hasAllCprs ? calcWinOdds(cprProbs, retries) : null;
       const empAvg = empRates.length
@@ -1127,6 +1157,14 @@
       if (empAvg !== null) {
         return { rate: Number((empAvg * 100).toFixed(1)), basis: 'Faction History' };
       }
+
+      // If at least one slot has a CPR, compute a projected retry odds baseline from known slots
+      const knownProbs = cprProbs.filter(p => typeof p === 'number');
+      if (knownProbs.length > 0) {
+        const proj = calcWinOdds(knownProbs, retries);
+        return { rate: Number((proj * 100).toFixed(1)), basis: `${knownProbs.length}/${slots.length} Slots Known (${retries} Retries)` };
+      }
+
       return null;
     }
 
@@ -1180,7 +1218,7 @@
       isSyncingFaction = true;
       const btn = document.getElementById('syncBtn');
       btn.disabled = true;
-      if (!opts.background) notify('Syncing faction data in background...');
+      if (!opts.background) notify('Syncing faction data...');
       try {
         const [mRes, ceRes, availRes, compRes] = await Promise.all([
           fetch(buildTornUrl('v2/faction/members', key)).then(r => r.json()),
@@ -1450,11 +1488,13 @@
             rightControls.push(`<a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer" title="Open Torn Organized Crimes tab to join ${escapeHtml(c.name)} (${escapeHtml(s.position)})">Join OC &nearr;</a>`);
             if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number') {
               const tVal = myRates.tornInfo.val;
-              rightControls.push(`<span class="badge ${getBadge(tVal)}">Torn ${tVal}%</span>`);
+              const prefix = myRates.tornInfo.isFallbackRole ? '~Torn ' : 'Torn ';
+              rightControls.push(`<span class="badge ${getBadge(tVal)}">${prefix}${tVal}%</span>`);
             }
             if (myRates?.tsInfo && typeof myRates.tsInfo.val === 'number') {
               const tsVal = myRates.tsInfo.val;
-              rightControls.push(`<span class="badge info">Stats ${tsVal}%</span>`);
+              const prefix = myRates.tsInfo.isFallbackRole ? '~Stats ' : 'Stats ';
+              rightControls.push(`<span class="badge info">${prefix}${tsVal}%</span>`);
             }
           } else if (typeof rawCpr === 'number') {
             rightControls.push(`<span class="badge ${getBadge(rawCpr)}">Torn ${rawCpr}%</span>`);
@@ -1464,11 +1504,20 @@
 
           const empSlot = getEmpiricalRoleRate(uid || (viewerUser?.id || null), rk);
           let myRateSub = '';
-          if (!uid && myRates) {
-            const tornStr = myRates.tornInfo ? `${myRates.tornInfo.val}%` : '&mdash;';
-            const statsStr = myRates.tsInfo ? `${myRates.tsInfo.val}%` : '&mdash;';
-            const empStr = empSlot ? `${empSlot.rate}% (${empSlot.total}x)` : '&mdash;';
-            myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span><span>Torn <strong>${tornStr}</strong></span><span>&bull;</span><span>Stats <strong>${statsStr}</strong></span><span>&bull;</span><span>Observed <strong>${empStr}</strong></span></div>`;
+          if (!uid && viewerUser?.id) {
+            const parts = [];
+            if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number') {
+              parts.push(`<span>Torn <strong>${myRates.tornInfo.val}%</strong></span>`);
+            }
+            if (myRates?.tsInfo && typeof myRates.tsInfo.val === 'number') {
+              parts.push(`<span>Stats <strong>${myRates.tsInfo.val}%</strong></span>`);
+            }
+            if (empSlot) {
+              parts.push(`<span>Observed <strong>${empSlot.rate}% (${empSlot.total}x)</strong></span>`);
+            }
+            if (parts.length > 0) {
+              myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span>${parts.join('<span>&bull;</span>')}</div>`;
+            }
           }
 
           return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
@@ -1606,7 +1655,10 @@
           const eligible = pool.map(uid => {
             const m = db.members[uid] || { ceRank: 999, name: `ID ${uid}` };
             const band = getMemberTierBand(uid, m.ceRank, total);
-            const info = getMultiFactorCpr(uid, rk);
+            const info = getMultiFactorCpr(uid, rk) || (() => {
+              const fb = findRoleFallbackEntry(uid, c.name, s.position);
+              return fb ? { val: fb.cpr, rawSource: fb.source || '' } : null;
+            })();
             if (!info || typeof info.val !== 'number') return null;
             if (info.val < minCprCutoff) return null;
             const score = mode === 'max_power' ? info.val : (info.val >= targetCpr ? 90 + info.val : 70 + info.val);
