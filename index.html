@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Torn OC 2.0 Command Center & CE Optimizer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Torn OC 2.0 Command Center</h1>
+        <p class="subtitle">True Win Probability, Historical CPR Memory & CE Rank Interpolator</p>
+      </div>
+      <div class="db-actions">
+        <button class="btn-secondary" onclick="exportDatabase()">Export DB (.json)</button>
+        <label class="btn-secondary file-label">
+          Import DB
+          <input type="file" id="importFile" accept=".json" onchange="importDatabase(event)" hidden />
+        </label>
+        <button class="btn-danger" onclick="clearDatabase()">Reset DB</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- API Connection Bar -->
+    <section class="card control-bar">
+      <div class="input-group">
+        <input type="password" id="apiKey" placeholder="Paste Limited Access Faction API Key..." />
+        <label class="checkbox-label">
+          <input type="checkbox" id="rememberKey" checked /> Remember Key Locally
+        </label>
+      </div>
+      <div class="btn-group">
+        <button class="btn-primary" id="syncBtn" onclick="syncFactionData()">Sync Faction Data</button>
+        <button class="btn-accent" id="scanSkillsBtn" onclick="scanPublicCrimeSkills()">Scan Public Crime Skills</button>
+      </div>
+    </section>
+
+    <div id="statusBanner" class="status-banner">Ready. Enter a Limited Access Faction API Key to begin.</div>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="card kpi">
+        <span class="kpi-label">Active / Planning OCs</span>
+        <strong class="kpi-val" id="kpiCrimes">0</strong>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Tracked Members</span>
+        <strong class="kpi-val" id="kpiMembers">0</strong>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Logged Role CPRs</span>
+        <strong class="kpi-val" id="kpiRecords">0</strong>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-label">Avg Team Win Odds</span>
+        <strong class="kpi-val" id="kpiAvgWin">—</strong>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="crimesTab" onclick="switchTab('crimesTab', this)">Active & Planning OCs</button>
+      <button class="tab" data-tab="rosterTab" onclick="switchTab('rosterTab', this)">True CE & Role Matrix</button>
+      <button class="tab" data-tab="optimizerTab" onclick="switchTab('optimizerTab', this)">Auto-Seat Optimizer</button>
+    </nav>
+
+    <!-- Tab 1: Active Crimes -->
+    <section id="crimesTab" class="tab-content active">
+      <div class="section-header">
+        <h2>Active & Planning Scenarios</h2>
+        <div class="filter-group">
+          <label>Assumed Crew Retries:
+            <select id="retryCount" onchange="renderAll()">
+              <option value="0">0 Retries (Strict)</option>
+              <option value="1">1 Retry</option>
+              <option value="2" selected>2 Retries (Standard)</option>
+              <option value="3">3 Retries</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div id="crimesGrid" class="crimes-grid">
+        <p class="muted">Sync your faction API key to view active scenarios.</p>
+      </div>
+    </section>
+
+    <!-- Tab 2: Roster & CE Interpolation -->
+    <section id="rosterTab" class="tab-content">
+      <div class="section-header">
+        <h2>Official CE Order + Historical & Interpolated CPRs</h2>
+        <div class="filter-group">
+          <select id="roleFilter" onchange="renderRoster()">
+            <option value="ALL">All Observed Roles</option>
+          </select>
+          <input type="text" id="memberSearch" placeholder="Search member..." oninput="renderRoster()" />
+        </div>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>CE Rank</th>
+              <th>Member</th>
+              <th>Status</th>
+              <th>Crime Skill Score</th>
+              <th>Observed & Estimated Role CPRs</th>
+            </tr>
+          </thead>
+          <tbody id="rosterBody">
+            <tr><td colspan="5" class="muted">No roster data synced yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Auto-Seat Optimizer -->
+    <section id="optimizerTab" class="tab-content">
+      <div class="section-header">
+        <h2>Optimal Seat Recommendations (Available Roster)</h2>
+        <p class="muted">Matches unslotted members to open or weak seats using observed & CE-interpolated CPRs.</p>
+      </div>
+      <div id="optimizerContainer" class="crimes-grid">
+        <p class="muted">Sync faction data first to generate seat recommendations.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
