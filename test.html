@@ -687,7 +687,7 @@
       try {
         if (rawKey && /^[A-Za-z0-9_]{8,48}$/.test(rawKey)) {
           const base = `https://www.tornstats.com/api/v2/${encodeURIComponent(rawKey)}`;
-          const tsEndpoints = ['faction/cpr', 'crime_pass_rates/show'];
+          const tsEndpoints = ['crimes', 'crimes/cpr', 'organized_crimes/cpr'];
           for (const ep of tsEndpoints) {
             try {
               const res = await fetch(`${base}/${ep}`);
@@ -734,7 +734,7 @@
           if (updatedCount > 0) {
             notify(`Synced ${updatedCount} CPR entry/entries across ${touchedMembers.size} member(s) via [${endpointsHit.join(', ') || 'Torn'}].`);
           } else if (ts404 && !endpointsHit.length) {
-            notify('Torn Stats v2 CPR endpoints returned 404; kept existing board data.');
+            notify('Torn Stats CPR endpoint returned 404; using Torn/existing board CPRs.');
           } else {
             notify(`Checked Torn Stats [${endpointsHit.join(', ') || 'none'}]; 0 new/changed CPR entries.`);
           }
@@ -1036,7 +1036,6 @@
       }
     }
 
-    // Only exact Crime :: Role records for this user (no cross-crime guessing)
     function getUserRoleRates(uid, crimeName, position) {
       if (!uid) return null;
       const rk = `${crimeName} :: ${position}`;
@@ -1068,7 +1067,6 @@
       return null;
     }
 
-    // Only compute True Rate when all slots are filled and every slot has a known CPR
     function calcTrueCrimeSuccessRate(crime, slots, retries = 2) {
       if (!Array.isArray(slots) || !slots.length) return null;
       const allFilled = slots.every(s => Boolean(s.user?.id));
