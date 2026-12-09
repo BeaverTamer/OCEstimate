@@ -848,7 +848,9 @@
       renderViewerBadge();
       loadFromFirebase();
       renderAll();
-      // Periodic background refresh from Firebase every 60s
+  
+
+    // Periodic background refresh from Firebase every 60s
       setInterval(() => {
         if (!document.hidden) {
           loadFromFirebase();
@@ -1267,7 +1269,6 @@
         const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
         let imported = 0;
         if (!db.crimeTiers) db.crimeTiers = {};
-        const debugSlotCprs = [];
         (cRes.crimes || []).forEach(c => {
           if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
@@ -1275,9 +1276,6 @@
             const numRate = typeof rawRate === 'string' ? Number(rawRate) : rawRate;
             const isViewerSlot = s.user?.id === uid;
             const isOpenSlot = !s.user;
-            if (c.name && c.name.toLowerCase().includes('guardian')) {
-              debugSlotCprs.push(`${s.position}: user=${s.user?.id || 'open'}, cpr=${numRate}`);
-            }
             const cpr = (isViewerSlot || isOpenSlot) && typeof numRate === 'number' && !Number.isNaN(numRate) && numRate > 0
               ? numRate
               : null;
@@ -1302,13 +1300,8 @@
         saveDB();
         renderAll();
         scheduleFirebaseSave();
-        const detail = debugSlotCprs.length ? ` [${debugSlotCprs.join(', ')}]` : '';
         if (!opts.background) {
-          if (imported > 0) {
-            notify(`Authenticated as ${uname} (ID ${uid}) — synced ${imported} exact CPRs.${detail}`);
-          } else {
-            notify(`Authenticated as ${uname} (ID ${uid}) — Torn API returned no open-seat CPRs (0/null); showing estimates where available.${detail}`);
-          }
+          notify(`Authenticated as ${uname} (ID ${uid}) — showing your rates & weighted estimates automatically (${imported} direct CPRs from API).`);
         }
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
@@ -1402,7 +1395,7 @@
             const hasTorn = myRates.tornInfo && typeof myRates.tornInfo.val === 'number' && myRates.tornInfo.val > 0;
             const myTornStr = hasTorn
               ? `${myRates.tornInfo.est ? '~' : ''}${myRates.tornInfo.val}%`
-              : 'No Torn est';
+              : '&mdash;';
             myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">Your Rate (${escapeHtml(viewerUser.name)}):</span><span>Torn <strong>${myTornStr}</strong></span><span>&bull;</span><span>Weighted <strong>${myRates.wEst}%</strong></span></div>`;
           }
 
