@@ -212,7 +212,7 @@
     }
 
     input[type="password"] { flex: 1; }
-    input[type="number"] { width: 72px; text-align: center; }
+    input[type="number"] { width: 68px; text-align: center; }
     input:focus, select:focus { border-color: var(--primary); }
 
     .check-label {
@@ -469,7 +469,7 @@
         <div class="brand-icon">OC</div>
         <div>
           <h1>Torn OC 2.0 Tier-Matched Command Center</h1>
-          <p>Right-Sized Tier Assignment &bull; Calibration Scouting &bull; Multi-Factor CPR Predictor</p>
+          <p>Hard Minimum CPR Gate &bull; Right-Sized Tier Matching &bull; Calibration Scouting</p>
         </div>
       </div>
       <div class="btn-row">
@@ -590,30 +590,36 @@
       <div class="section-bar">
         <div>
           <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
-          <p class="muted" style="font-size:12px;">Keeps top CE players reserved for high-tier OCs while matching mid/lower CE members to appropriate lower tiers—and prioritizes scouting members who lack CPR data.</p>
+          <p class="muted" style="font-size:12px;">Hard-excludes anyone below your Minimum CPR Cutoff so weak candidates aren't wasted on high-tier crimes—leaving them available for lower tiers where they actually pass.</p>
         </div>
       </div>
 
       <div class="opt-controls">
         <div class="btn-row">
-          <label class="muted" style="font-size:13px;">Assignment Mode:</label>
+          <label class="muted" style="font-size:13px;">Mode:</label>
           <select id="optMode" onchange="renderOptimizer()">
-            <option value="tier_scout" selected>Tier-Matched + Data Calibration (Recommended)</option>
-            <option value="tier_strict">Strict Tier-Bracket Matching (Highest Safe Fit)</option>
-            <option value="max_power">Max Power Top-Down (Legacy)</option>
+            <option value="tier_scout" selected>Tier-Matched + Calibration Scout</option>
+            <option value="tier_strict">Strict Tier-Bracket Matching</option>
+            <option value="max_power">Max Power Top-Down</option>
           </select>
         </div>
 
         <div class="btn-row">
-          <label class="muted" style="font-size:13px;">Target Seat CPR Floor:</label>
+          <label class="muted" style="font-size:13px;">Hard Min CPR Cutoff:</label>
+          <input type="number" id="minCprCutoff" value="65" min="1" max="95" onchange="renderOptimizer()" />
+          <span class="muted" style="font-size:12px;">% (Ignore below this)</span>
+        </div>
+
+        <div class="btn-row">
+          <label class="muted" style="font-size:13px;">Ideal Sweet Spot:</label>
           <input type="number" id="targetCpr" value="78" min="50" max="98" onchange="renderOptimizer()" />
-          <span class="muted" style="font-size:12px;">% (Picks right-sized members near this threshold instead of overkilling with T8 players)</span>
+          <span class="muted" style="font-size:12px;">%</span>
         </div>
 
         <div class="btn-row">
           <label class="check-label">
             <input type="checkbox" id="protectHighCe" checked onchange="renderOptimizer()" />
-            Reserve Top 25% CE Roster for Tier 6+ Crimes
+            Reserve Top 25% CE for Tier 6+
           </label>
         </div>
       </div>
@@ -708,14 +714,13 @@
 
     function getBadge(pct) {
       if (pct >= 80) return 'good';
-      if (pct >= 62) return 'warn';
+      if (pct >= 65) return 'warn';
       return 'bad';
     }
 
-    // Determine appropriate OC Tier range based on a member's relative CE percentile in the faction
     function getMemberTierBand(ceRank, totalMembers) {
       if (!ceRank || !totalMembers) return { label: 'T4–T6', minTier: 4, maxTier: 6, idealTier: 5 };
-      const pct = ceRank / totalMembers; // 0.01 = top 1%, 1.0 = bottom
+      const pct = ceRank / totalMembers;
       if (pct <= 0.15) return { label: 'T7–T9 (Elite)', minTier: 6, maxTier: 10, idealTier: 8 };
       if (pct <= 0.35) return { label: 'T5–T7 (High)', minTier: 5, maxTier: 8, idealTier: 6 };
       if (pct <= 0.65) return { label: 'T3–T5 (Mid)', minTier: 3, maxTier: 6, idealTier: 4 };
@@ -1124,7 +1129,7 @@
       body.innerHTML = html || '<tr><td colspan="6" class="muted">No matching members.</td></tr>';
     }
 
-    // Tier-Matched + Calibration Scouting Optimizer
+    // Tier-Matched + Hard Minimum CPR Cutoff Optimizer
     function renderOptimizer() {
       const grid = document.getElementById('optGrid');
       const totalMembers = db.ceOrder.length;
@@ -1134,7 +1139,8 @@
       }
 
       const mode = document.getElementById('optMode').value;
-      const targetCpr = Number(document.getElementById('targetCpr').value || 78);
+      const minCprCutoff = Number(document.getElementById('minCprCutoff').value || 65);
+      const targetCpr = Math.max(minCprCutoff, Number(document.getElementById('targetCpr').value || 78));
       const protectHighCe = document.getElementById('protectHighCe').checked;
 
       const busy = new Set();
@@ -1143,7 +1149,7 @@
       const globalAvailable = db.ceOrder.filter(uid => !busy.has(uid));
       const globallyAssigned = new Set();
 
-      // Sort crimes highest difficulty first so Tier 7/8 crimes claim elite players first
+      // Process highest-tier crimes first so elite/high-CE players fill Tier 6-8 first
       const sortedCrimes = [...db.activeCrimes].sort((a, b) => (b.difficulty || 0) - (a.difficulty || 0));
 
       const cards = sortedCrimes.map(c => {
@@ -1156,7 +1162,7 @@
           const rk = `${c.name} :: ${s.position}`;
           let pool = globalAvailable.filter(uid => !globallyAssigned.has(uid));
 
-          // Protect top 25% CE members from being wasted on low-tier (T1-T4) crimes
+          // Protect top 25% CE members from low-tier (T1-T4) crimes
           if (protectHighCe && crimeTier <= 4) {
             const nonElitePool = pool.filter(uid => {
               const rank = db.members[uid]?.ceRank || 999;
@@ -1165,56 +1171,60 @@
             if (nonElitePool.length > 0) pool = nonElitePool;
           }
 
-          if (!pool.length) {
-            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span>No eligible free members left</span></li>`;
-          }
-
-          // Score every candidate in the pool based on mode
-          const scored = pool.map(uid => {
+          // Evaluate every available candidate and HARD-FILTER anyone below minCprCutoff
+          const eligible = pool.map(uid => {
             const m = db.members[uid] || { ceRank: 999 };
             const band = getMemberTierBand(m.ceRank, totalMembers);
             const info = getMultiFactorCpr(uid, rk);
             const knownRolesCount = Object.keys(db.cprHistory[uid] || {}).length;
             const hasExactForRole = typeof db.cprHistory[uid]?.[rk]?.cpr === 'number';
-
-            // Tier fit penalty: penalize putting an Elite (idealTier 8) into a Tier 2 crime, or Starter into T8
             const tierDiff = Math.abs(band.idealTier - crimeTier);
 
-            let score = 0;
+            // Hard cutoff: if we have a verified or estimated CPR and it is < minCprCutoff, reject!
+            if (info && info.val < minCprCutoff) {
+              return null;
+            }
 
+            // If we have NO CPR anchor for this role yet, only allow scouting if member's tier band
+            // is within 1 tier of the crime's difficulty (prevents bottom CE players from being suggested for T6+)
+            if (!info && tierDiff > 1) {
+              return null;
+            }
+
+            let score = 0;
             if (mode === 'max_power') {
               score = info ? info.val : (100 - (m.ceRank / totalMembers) * 50);
             } else {
-              // Right-sized CPR fit: reward being safely above targetCpr without huge overkill
               if (info) {
                 if (info.val >= targetCpr) {
-                  // Sweet spot is right around targetCpr to targetCpr + 12%
+                  // Sweet spot right around targetCpr to targetCpr + 10%
                   const overkill = Math.max(0, info.val - (targetCpr + 10));
-                  score += 100 - (overkill * 0.6);
+                  score += 100 - (overkill * 0.65);
                 } else {
-                  // Below target floor: penalize proportionally to risk
-                  score += 60 - ((targetCpr - info.val) * 2.2);
+                  // Between minCprCutoff (65%) and targetCpr (78%): valid fallback, slightly lower score
+                  score += 80 - ((targetCpr - info.val) * 0.8);
                 }
               } else {
-                // Unknown CPR for this role: base score on how well their CE tier bracket matches the crime tier
-                score += 85 - (tierDiff * 14);
+                // Uncalibrated member inside appropriate tier bracket (tierDiff <= 1)
+                score += 88 - (tierDiff * 10);
               }
 
-              // Apply tier-bracket alignment bonus/penalty
-              score -= tierDiff * 9;
+              score -= tierDiff * 8;
 
-              // In Calibration Scouting mode, give a strong bonus to tier-appropriate members
-              // who have ZERO logged CPRs for this role (or few logged roles overall) so you gather real data!
-              if (mode === 'tier_scout' && tierDiff <= 2) {
+              if (mode === 'tier_scout' && tierDiff <= 1) {
                 if (!hasExactForRole) score += 18;
                 if (knownRolesCount === 0) score += 12;
               }
             }
 
             return { uid, m, band, info, hasExactForRole, knownRolesCount, tierDiff, score };
-          }).sort((a, b) => b.score - a.score);
+          }).filter(Boolean).sort((a, b) => b.score - a.score);
 
-          const best = scored[0];
+          if (!eligible.length) {
+            return `<li class="slot-row"><span><span class="slot-role">${s.position}</span><span class="muted">No available member &ge; ${minCprCutoff}%</span></span><span class="badge bad">Skip / Wait</span></li>`;
+          }
+
+          const best = eligible[0];
           globallyAssigned.add(best.uid);
 
           let badgeHtml = '';
@@ -1244,7 +1254,7 @@
                 <div class="crime-name">${c.name}</div>
                 <div class="crime-meta">Tier ${c.difficulty} &bull; ${open.length} Open Seat(s)</div>
               </div>
-              <span class="badge info">Tier-${c.difficulty} Matched</span>
+              <span class="badge info">Tier-${c.difficulty} (&ge;${minCprCutoff}%)</span>
             </div>
             <ul class="slot-list">${rows}</ul>
           </div>
