@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Torn OC 2.0 Command Center &amp; Empirical Tier Predictor</title>
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-gradient: radial-gradient(circle at 15% 15%, #162238 0%, #090d16 55%);
+      --glass: rgba(20, 27, 42, 0.82);
+      --glass-hover: rgba(30, 41, 64, 0.92);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-glow: rgba(56, 189, 248, 0.45);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --accent: #a855f7;
+      --good: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-base);
+      background-image: var(--bg-gradient);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .topbar {
+      background: rgba(13, 18, 30, 0.9);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .topbar-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button, .file-btn {
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.55);
+    }
+
+    .btn-accent {
+      background: linear-gradient(135deg, #a855f7, #7e22ce);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(126, 34, 206, 0.35);
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(168, 85, 247, 0.55);
+    }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .btn-emerald:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.26);
+    }
+
+    .card {
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .control-panel {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      min-width: 280px;
+    }
+
+    input[type="password"], input[type="text"], input[type="number"], select {
+      background: rgba(9, 13, 22, 0.85);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="password"] { flex: 1; }
+    input[type="number"] { width: 68px; text-align: center; }
+    input:focus, select:focus { border-color: var(--primary); }
+
+    .check-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .status-bar {
+      margin-top: 14px;
+      padding: 11px 16px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border-left: 3px solid var(--primary);
+      font-size: 13px;
+      color: #e0f2fe;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin: 22px 0;
+    }
+
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      opacity: 0.7;
+    }
+
+    .kpi-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-num {
+      font-size: 26px;
+      font-weight: 800;
+      margin-top: 6px;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      background: rgba(15, 21, 35, 0.75);
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 24px;
+      width: fit-content;
+      flex-wrap: wrap;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .nav-tab:hover { color: var(--text-main); }
+
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--primary);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; animation: fadeIn 0.25s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .section-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-bar h2 { font-size: 18px; font-weight: 700; }
+
+    .opt-controls {
+      background: rgba(13, 18, 30, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .crimes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(390px, 1fr));
+      gap: 18px;
+      padding-bottom: 40px;
+    }
+
+    .crime-card {
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .crime-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-glow);
+    }
+
+    .crime-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .crime-name { font-size: 16px; font-weight: 700; }
+    .crime-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .slot-list { list-style: none; }
+
+    .slot-row {
+      display: flex;
+      flex-direction: column;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 13px;
+      gap: 4px;
+    }
+
+    .slot-row:last-child { border-bottom: none; }
+
+    .slot-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .slot-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-left: 2px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .slot-role {
+      color: var(--primary);
+      font-weight: 600;
+      margin-right: 6px;
+    }
+
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .good { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .bad { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .est { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px dashed rgba(168, 85, 247, 0.55); }
+    .info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .scout { background: rgba(236, 72, 153, 0.16); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
+
+    .src-pill {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .backup-pill {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: rgba(56, 189, 248, 0.07);
+      color: #cbd5e1;
+      border: 1px solid rgba(56, 189, 248, 0.15);
+    }
+
+    .disclaimer-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      margin-bottom: 16px;
+    }
+
+    .table-box {
+      padding: 0;
+      overflow-x: auto;
+      margin-bottom: 40px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      background: rgba(13, 18, 30, 0.92);
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      vertical-align: middle;
+    }
+
+    tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+    .rank-pill {
+      display: inline-block;
+      min-width: 34px;
+      text-align: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .role-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin: 2px 4px 2px 0;
+      font-size: 12px;
+    }
+
+    .run-tag {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .muted { color: var(--text-muted); }
+
+    @media (max-width: 600px) {
+      .container { padding: 0 14px; }
+      .crimes-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">OC</div>
+        <div>
+          <h1>Torn OC 2.0 Empirical Tier Predictor</h1>
+          <p>Cross-Role Anchors &bull; Damped CE Curve &bull; Hard Cutoff &bull; Bench Backups</p>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-ghost" onclick="exportDB()">Export DB</button>
+        <label class="btn-ghost file-btn">
+          Import DB
+          <input type="file" id="importInput" accept=".json" onchange="importDB(event)" hidden />
+        </label>
+        <button class="btn-danger" onclick="resetDB()">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card control-panel">
+      <div class="control-row">
+        <div class="input-wrap">
+          <input type="password" id="apiKey" placeholder="Faction Limited Access API Key (Leader / Co-Leader)..." />
+          <label class="check-label">
+            <input type="checkbox" id="saveKeyCheck" checked /> Remember Key
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="syncBtn" onclick="syncFactionAll()">1. Full Faction Sync (Active + History)</button>
+          <button class="btn-accent" id="scanBtn" onclick="scanSkills()">2. Scan Role-Specific Crime Skills</button>
+        </div>
+      </div>
+
+      <div class="control-row" style="border-top: 1px solid var(--border); padding-top: 14px;">
+        <div class="input-wrap">
+          <input type="password" id="personalKey" placeholder="Optional: Member Personal API Key (Imports that member's visible CPRs for ALL open seats)..." />
+        </div>
+        <div class="btn-row">
+          <button class="btn-emerald" id="personalSyncBtn" onclick="syncPersonalOpenCprs()">+ Import Member Open-Seat CPRs</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="statusBox" class="status-bar">Ready. Run "1. Full Faction Sync" first to ingest official CE order, active OCs, and completed OC role history.</div>
+
+    <section class="kpi-grid">
+      <div class="card kpi-card">
+        <span class="kpi-title">Active / Planning OCs</span>
+        <div class="kpi-num" id="kpiCrimes">0</div>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-title">Faction Roster</span>
+        <div class="kpi-num" id="kpiMembers">0</div>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-title">Verified Role CPRs</span>
+        <div class="kpi-num" id="kpiLogs">0</div>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-title">Completed OC Runs Logged</span>
+        <div class="kpi-num" id="kpiRuns">0</div>
+      </div>
+      <div class="card kpi-card">
+        <span class="kpi-title">Avg Team Win Odds</span>
+        <div class="kpi-num" id="kpiWin">&mdash;</div>
+        <div class="kpi-sub">Empirical multi-slot approximation</div>
+      </div>
+    </section>
+
+    <nav class="nav-tabs">
+      <button class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
+      <button class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
+      <button class="nav-tab" onclick="openTab('tabOpt', this)">Tier-Matched Seat Optimizer</button>
+    </nav>
+
+    <section id="tabCrimes" class="tab-pane active">
+      <div class="section-bar">
+        <h2>Active &amp; Planning Scenarios</h2>
+        <div class="btn-row">
+          <label class="muted" style="font-size:13px;">Assumed Retries:</label>
+          <select id="retrySelect" onchange="renderAll()">
+            <option value="0">0 Retries (Strict)</option>
+            <option value="1">1 Retry</option>
+            <option value="2" selected>2 Retries (Standard)</option>
+            <option value="3">3 Retries</option>
+          </select>
+        </div>
+      </div>
+      <div class="disclaimer-note">
+        <strong>Model Note:</strong> Individual slot CPRs shown for occupied seats are exact Torn API values; team Win Odds and Floor values are empirical approximations across filled seats.
+      </div>
+      <div id="crimesGrid" class="crimes-grid">
+        <p class="muted">Sync your faction API key to view live scenarios.</p>
+      </div>
+    </section>
+
+    <section id="tabRoster" class="tab-pane">
+      <div class="section-bar">
+        <h2>Official CE Order + Empirical Tier Range + Multi-Factor CPRs</h2>
+        <div class="btn-row">
+          <select id="roleSelect" onchange="renderRoster()">
+            <option value="ALL">All Observed Roles</option>
+          </select>
+          <input type="text" id="searchBox" placeholder="Search member..." oninput="renderRoster()" />
+        </div>
+      </div>
+      <div class="card table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>CE Rank</th>
+              <th>Member</th>
+              <th>Recommended Tier Range</th>
+              <th>OCs Run</th>
+              <th>Role Skill Index</th>
+              <th>Verified &amp; Multi-Factor Estimated CPRs</th>
+            </tr>
+          </thead>
+          <tbody id="rosterBody">
+            <tr><td colspan="6" class="muted">No roster synced yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tabOpt" class="tab-pane">
+      <div class="section-bar">
+        <div>
+          <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
+          <p class="muted" style="font-size:12px;">Uses exact CPRs, cross-crime role anchors, damped CE neighbor curves, and bench backups while enforcing your hard CPR cutoff.</p>
+        </div>
+      </div>
+
+      <div class="opt-controls">
+        <div class="btn-row">
+          <label class="muted" style="font-size:13px;">Mode:</label>
+          <select id="optMode" onchange="renderOptimizer()">
+            <option value="tier_scout" selected>Tier-Matched + Calibration Scout</option>
+            <option value="tier_strict">Strict Tier-Bracket Matching</option>
+            <option value="max_power">Max Power Top-Down</option>
+          </select>
+        </div>
+
+        <div class="btn-row">
+          <label class="muted" style="font-size:13px;">Hard Min CPR Cutoff:</label>
+          <input type="number" id="minCprCutoff" value="65" min="1" max="95" onchange="renderOptimizer()" />
+          <span class="muted" style="font-size:12px;">%</span>
+        </div>
+
+        <div class="btn-row">
+          <label class="muted" style="font-size:13px;">Ideal Sweet Spot:</label>
+          <input type="number" id="targetCpr" value="78" min="50" max="98" onchange="renderOptimizer()" />
+          <span class="muted" style="font-size:12px;">%</span>
+        </div>
+
+        <div class="btn-row">
+          <label class="check-label">
+            <input type="checkbox" id="protectHighCe" checked onchange="renderOptimizer()" />
+            Reserve T7+ Members for High-Tier OCs
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <label class="check-label">
+            <input type="checkbox" id="onlyRecruitingOpt" checked onchange="renderOptimizer()" />
+            Recruiting / Planning OCs Only
+          </label>
+        </div>
+      </div>
+
+      <div id="optGrid" class="crimes-grid">
+        <p class="muted">Sync faction data to generate tier-matched seat recommendations.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DB_KEY = 'torn_oc2_multifactor_db_v4';
+    const KEY_STORE = 'torn_oc2_glass_apikey';
+    const MAX_PROCESSED_IDS = 1500;
+
+    const KNOWN_CRIME_TIERS = {
+      'pet project': 1,
+      'cash me if you can': 2,
+      'best of the lot': 2,
+      'gaslight the way': 3,
+      'market forces': 3,
+      'smoke and wing mirrors': 3,
+      'plucking the lotus petal': 4,
+      'stage fright': 4,
+      'snow blind': 4,
+      'guardian angels': 5,
+      'leave no trace': 5,
+      'no reserve': 5,
+      'bidding war': 6,
+      'counter offer': 6,
+      'honey trap': 6,
+      'blast from the past': 7,
+      'break the bank': 8,
+      'stacking the deck': 8,
+      'ace in the hole': 9
+    };
+
+    const ROLE_SKILL_MAP = {
+      'picklock': ['theft', 'burglary', 'pickpocketing', 'shoplifting'],
+      'thief': ['theft', 'burglary', 'pickpocketing', 'shoplifting', 'car_theft'],
+      'robber': ['theft', 'burglary', 'car_theft', 'arson'],
+      'looter': ['theft', 'shoplifting', 'burglary', 'vandalism'],
+      'hustler': ['hustling', 'scamming', 'bootlegging', 'card_skimming'],
+      'imitator': ['scamming', 'forgery', 'hustling', 'counterfeiting'],
+      'negotiator': ['scamming', 'hustling', 'bootlegging'],
+      'con': ['scamming', 'hustling', 'forgery'],
+      'forger': ['forgery', 'counterfeiting', 'scamming'],
+      'techie': ['cracking', 'cybercrime', 'card_skimming', 'forgery'],
+      'hacker': ['cracking', 'cybercrime', 'card_skimming'],
+      'engineer': ['cracking', 'arson', 'demolition', 'forgery'],
+      'bomber': ['arson', 'demolition', 'vandalism'],
+      'arsonist': ['arson', 'vandalism'],
+      'muscle': ['vandalism', 'arson', 'burglary', 'car_theft'],
+      'enforcer': ['vandalism', 'arson', 'car_theft'],
+      'driver': ['car_theft', 'bootlegging', 'disposal'],
+      'lookout': ['search_for_cash', 'shoplifting', 'pickpocketing', 'burglary'],
+      'cleaner': ['disposal', 'arson', 'vandalism']
+    };
+
+    // Migrate from v3 seamlessly if present
+    let db = (() => {
+      try {
+        const saved = localStorage.getItem(DB_KEY) || localStorage.getItem('torn_oc2_multifactor_db_v3');
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return {
+        members: {},
+        ceOrder: [],
+        cprHistory: {},
+        crimeTiers: {},
+        roleRunCounts: {},
+        processedCrimeIds: [],
+        activeCrimes: []
+      };
+    })();
+
+    function saveDB() {
+      if (Array.isArray(db.processedCrimeIds) && db.processedCrimeIds.length > MAX_PROCESSED_IDS) {
+        db.processedCrimeIds = db.processedCrimeIds.slice(-MAX_PROCESSED_IDS);
+      }
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const k = localStorage.getItem(KEY_STORE);
+      if (k) document.getElementById('apiKey').value = k;
+      renderAll();
+    });
+
+    function notify(msg, err = false) {
+      const box = document.getElementById('statusBox');
+      box.textContent = msg;
+      box.style.borderLeftColor = err ? 'var(--bad)' : 'var(--primary)';
+      box.style.background = err ? 'rgba(239, 68, 68, 0.12)' : 'rgba(56, 189, 248, 0.08)';
+    }
+
+    function openTab(id, btn) {
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(id).classList.add('active');
+    }
+
+    function calcWinOdds(probs, retries = 2) {
+      if (!probs.length) return 0;
+      let dp = new Array(retries + 1).fill(0);
+      dp[0] = 1;
+      for (const p of probs) {
+        const next = new Array(retries + 1).fill(0);
+        for (let u = 0; u <= retries; u++) {
+          if (!dp[u]) continue;
+          for (let f = 0; f <= retries - u; f++) {
+            next[u + f] += dp[u] * p * Math.pow(1 - p, f);
+          }
+        }
+        dp = next;
+      }
+      return dp.reduce((a, b) => a + b, 0);
+    }
+
+    function getBadge(pct) {
+      if (pct >= 80) return 'good';
+      if (pct >= 65) return 'warn';
+      return 'bad';
+    }
+
+    function resolveCrimeTier(crimeName, fallbackDifficulty = null) {
+      if (typeof fallbackDifficulty === 'number') return fallbackDifficulty;
+      if (!crimeName) return null;
+      if (db.crimeTiers && typeof db.crimeTiers[crimeName] === 'number') {
+        return db.crimeTiers[crimeName];
+      }
+      const lower = crimeName.trim().toLowerCase();
+      return KNOWN_CRIME_TIERS[lower] || null;
+    }
+
+    function isRecruitingOrPlanning(crime) {
+      const st = String(crime?.status || '').toLowerCase();
+      if (!st) return true;
+      return !['initiated', 'in progress', 'active', 'ready', 'completed', 'expired'].includes(st);
+    }
+
+    // Damped rank-distance step: prevents linear runaway across large CE gaps
+    function dampedRankDelta(rankSteps) {
+      return Math.pow(Math.max(0, rankSteps), 0.72) * 1.65;
+    }
+
+    // Clean Tier Range calculation with zero subjective labels
+    function getMemberTierBand(uid, ceRank, totalMembers) {
+      const hist = db.cprHistory[uid] || {};
+      const qualifiedTiers = [];
+      let bestEvidence = null;
+
+      Object.entries(hist).forEach(([rk, data]) => {
+        const crimeName = data.crime || rk.split('::')[0]?.trim();
+        const tier = resolveCrimeTier(crimeName, data.difficulty);
+        if (typeof tier === 'number' && typeof data.cpr === 'number') {
+          if (data.cpr >= 65) {
+            qualifiedTiers.push({ tier, cpr: data.cpr });
+          }
+          if (!bestEvidence || tier > bestEvidence.tier || (tier === bestEvidence.tier && data.cpr > bestEvidence.cpr)) {
+            bestEvidence = { tier, cpr: data.cpr };
+          }
+        }
+      });
+
+      if (qualifiedTiers.length > 0) {
+        const maxProven = Math.max(...qualifiedTiers.map(q => q.tier));
+        const bestAtMax = Math.max(...qualifiedTiers.filter(q => q.tier === maxProven).map(q => q.cpr));
+        const reachTier = bestAtMax >= 78 ? Math.min(9, maxProven + 1) : maxProven;
+        const lowTier = Math.max(1, maxProven - 1);
+        const idealTier = bestAtMax >= 75 ? reachTier : maxProven;
+
+        const rangeStr = lowTier === reachTier ? `Tier ${reachTier}` : `Tier ${lowTier}\u2013${reachTier}`;
+        return {
+          label: `${rangeStr} (Proven)`,
+          minTier: lowTier,
+          maxTier: reachTier,
+          idealTier,
+          empirical: true
+        };
+      }
+
+      if (bestEvidence && bestEvidence.cpr < 65) {
+        const safeTier = Math.max(1, bestEvidence.tier - 1);
+        return {
+          label: `Tier 1\u2013${safeTier} (Proven)`,
+          minTier: 1,
+          maxTier: safeTier,
+          idealTier: safeTier,
+          empirical: true
+        };
+      }
+
+      if (!ceRank || !totalMembers) {
+        return { label: 'Tier 3\u20135 (CE Est)', minTier: 3, maxTier: 5, idealTier: 4, empirical: false };
+      }
+
+      const pct = ceRank / totalMembers;
+      if (pct <= 0.15) return { label: 'Tier 7\u20139 (CE Est)', minTier: 6, maxTier: 10, idealTier: 8, empirical: false };
+      if (pct <= 0.40) return { label: 'Tier 5\u20137 (CE Est)', minTier: 5, maxTier: 8, idealTier: 6, empirical: false };
+      if (pct <= 0.85) return { label: 'Tier 3\u20135 (CE Est)', minTier: 3, maxTier: 6, idealTier: 4, empirical: false };
+      return { label: 'Tier 1\u20133 (CE Est)', minTier: 1, maxTier: 4, idealTier: 2, empirical: false };
+    }
+
+    function getRoleSpecificSkill(uid, roleName = '') {
+      const m = db.members[uid];
+      if (!m || !m.crimeCats) return null;
+      const lowerRole = roleName.toLowerCase();
+      let matchedKeys = [];
+
+      for (const [kw, cats] of Object.entries(ROLE_SKILL_MAP)) {
+        if (lowerRole.includes(kw)) {
+          matchedKeys = cats;
+          break;
+        }
+      }
+
+      if (!matchedKeys.length) return m.totalSkill || 0;
+
+      let score = 0;
+      for (const [statKey, val] of Object.entries(m.crimeCats)) {
+        if (typeof val !== 'number') continue;
+        if (matchedKeys.some(k => statKey.toLowerCase().includes(k))) {
+          score += val;
+        }
+      }
+      return score > 0 ? score : (m.totalSkill || 0);
+    }
+
+    function computeSkillAdjustment(uid, refAnchorId, roleName) {
+      if (!refAnchorId) return 0;
+      const mySkill = getRoleSpecificSkill(uid, roleName);
+      const anchorSkill = getRoleSpecificSkill(refAnchorId, roleName);
+      if (typeof mySkill === 'number' && typeof anchorSkill === 'number' && anchorSkill > 0 && mySkill > 0) {
+        const ratio = Math.max(0.25, Math.min(4.0, mySkill / anchorSkill));
+        return Math.max(-7, Math.min(7, Math.log2(ratio) * 3.5));
+      }
+      return 0;
+    }
+
+    // Cross-crime role anchor: estimates member's CPR for `roleKey` from their own verified CPR
+    // in the same position (e.g., "Hacker", "Driver", "Techie") on another crime tier.
+    function getCrossCrimeSelfAnchor(uid, targetCrimeName, targetRoleName) {
+      const hist = db.cprHistory[uid];
+      if (!hist || !targetRoleName) return null;
+
+      const targetTier = resolveCrimeTier(targetCrimeName);
+      if (typeof targetTier !== 'number') return null;
+
+      const normTargetRole = targetRoleName.trim().toLowerCase();
+      let bestMatch = null;
+
+      for (const [rk, entry] of Object.entries(hist)) {
+        if (typeof entry.cpr !== 'number') continue;
+        const parts = rk.split('::');
+        const entryCrime = (entry.crime || parts[0] || '').trim();
+        const entryRole = (parts[1] || '').trim().toLowerCase();
+        if (!entryRole || entryRole !== normTargetRole) continue;
+
+        const entryTier = resolveCrimeTier(entryCrime, entry.difficulty);
+        if (typeof entryTier !== 'number') continue;
+
+        const tierGap = entryTier - targetTier; // positive = proven on harder crime
+        const absGap = Math.abs(tierGap);
+        if (absGap > 3) continue; // keep tier transfer realistic
+
+        if (!bestMatch || absGap < bestMatch.absGap || (absGap === bestMatch.absGap && (entry.updated || 0) > (bestMatch.updated || 0))) {
+          bestMatch = {
+            cpr: entry.cpr,
+            sourceCrime: entryCrime,
+            sourceTier: entryTier,
+            tierGap,
+            absGap,
+            updated: entry.updated || 0
+          };
+        }
+      }
+
+      if (!bestMatch) return null;
+
+      // Each tier step shifts CPR by ~6.5% (slightly less upward than downward for safety)
+      const shift = bestMatch.tierGap >= 0
+        ? bestMatch.tierGap * 6.0
+        : bestMatch.tierGap * 7.0;
+
+      const estCpr = Math.max(1, Math.min(99, Math.round(bestMatch.cpr + shift)));
+      return {
+        val: estCpr,
+        sourceLabel: `Self ${targetRoleName} T${bestMatch.sourceTier} (${bestMatch.cpr}%)`
+      };
+    }
+
+    async function syncFactionAll() {
+      const key = document.getElementById('apiKey').value.trim();
+      if (!key) return notify('Enter a Limited Access Faction API Key first.', true);
+
+      if (document.getElementById('saveKeyCheck').checked) localStorage.setItem(KEY_STORE, key);
+      else localStorage.removeItem(KEY_STORE);
+
+      const btn = document.getElementById('syncBtn');
+      btn.disabled = true;
+      notify('Syncing roster, official CE ranking, active OCs, and completed OC history...');
+
+      try {
+        const [mRes, ceRes, availRes, compRes] = await Promise.all([
+          fetch(`https://api.torn.com/v2/faction/members?key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimeexp?key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(key)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=completed&key=${encodeURIComponent(key)}`).then(r => r.json())
+        ]);
+
+        const err = mRes.error || ceRes.error || availRes.error || compRes.error;
+        if (err) throw new Error(err.error || 'Torn API Error');
+
+        if (!db.crimeTiers) db.crimeTiers = {};
+
+        const validIds = new Set();
+        (mRes.members || []).forEach(m => {
+          validIds.add(m.id);
+          if (!db.members[m.id]) db.members[m.id] = { id: m.id, totalOcRuns: 0 };
+          db.members[m.id].name = m.name;
+          db.members[m.id].status = m.status?.state || 'Okay';
+        });
+
+        Object.keys(db.members).forEach(id => {
+          if (!validIds.has(Number(id))) delete db.members[id];
+        });
+
+        db.ceOrder = ceRes.crimeexp || [];
+        db.ceOrder.forEach((uid, idx) => {
+          if (db.members[uid]) db.members[uid].ceRank = idx + 1;
+        });
+
+        const processedSet = new Set(db.processedCrimeIds || []);
+        let newlyProcessed = 0;
+
+        // Sort completed crimes oldest -> newest so newer runs overwrite older CPRs
+        const completedList = [...(compRes.crimes || [])].sort((a, b) => {
+          const ta = a.executed_at || a.ready_at || a.id || 0;
+          const tb = b.executed_at || b.ready_at || b.id || 0;
+          return ta - tb;
+        });
+
+        completedList.forEach(c => {
+          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
+          const isNew = !processedSet.has(c.id);
+          if (isNew) {
+            processedSet.add(c.id);
+            newlyProcessed++;
+          }
+
+          const crimeTs = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : Date.now();
+
+          (c.slots || []).forEach(s => {
+            const uid = s.user?.id;
+            if (!uid) return;
+            const rk = `${c.name} :: ${s.position}`;
+            if (isNew) {
+              if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+              db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
+              if (db.members[uid]) {
+                db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
+              }
+            }
+            if (typeof s.checkpoint_pass_rate === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const existing = db.cprHistory[uid][rk];
+              if (!existing || crimeTs >= (existing.updated || 0)) {
+                db.cprHistory[uid][rk] = {
+                  cpr: s.checkpoint_pass_rate,
+                  crime: c.name,
+                  difficulty: c.difficulty,
+                  updated: crimeTs,
+                  source: 'completed'
+                };
+              } else if (typeof c.difficulty === 'number') {
+                existing.difficulty = c.difficulty;
+              }
+            }
+          });
+        });
+        db.processedCrimeIds = Array.from(processedSet);
+
+        db.activeCrimes = availRes.crimes || [];
+        let logged = 0;
+
+        db.activeCrimes.forEach(c => {
+          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
+          (c.slots || []).forEach(s => {
+            const uid = s.user?.id;
+            const cpr = s.checkpoint_pass_rate;
+            if (uid && typeof cpr === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const rk = `${c.name} :: ${s.position}`;
+              db.cprHistory[uid][rk] = {
+                cpr,
+                crime: c.name,
+                difficulty: c.difficulty,
+                updated: Date.now(),
+                source: 'active'
+              };
+              logged++;
+            }
+          });
+        });
+
+        saveDB();
+        renderAll();
+        notify(`Synced ${db.ceOrder.length} members, logged ${logged} active CPRs, and indexed ${newlyProcessed} newly completed OCs.`);
+      } catch (e) {
+        notify(`Sync error: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function fetchWithRateRetry(url, maxRetries = 2) {
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const res = await fetch(url).then(r => r.json());
+        if (res.error && res.error.code === 5 && attempt < maxRetries) {
+          await new Promise(r => setTimeout(r, 3500 * (attempt + 1)));
+          continue;
+        }
+        return res;
+      }
+    }
+
+    async function scanSkills() {
+      const key = document.getElementById('apiKey').value.trim();
+      if (!key || !db.ceOrder.length) return notify('Run Full Faction Sync first.', true);
+
+      const btn = document.getElementById('scanBtn');
+      btn.disabled = true;
+      try {
+        let i = 0;
+        for (const uid of db.ceOrder) {
+          notify(`Scanning public Crimes 2.0 category stats (${++i}/${db.ceOrder.length})...`);
+          const res = await fetchWithRateRetry(`https://api.torn.com/v2/user/${uid}/personalstats?cat=crimes&key=${encodeURIComponent(key)}`);
+          if (res.error) throw new Error(res.error.error || 'API Error during scan');
+          if (res.personalstats?.crimes) {
+            const cObj = res.personalstats.crimes;
+            const sum = Object.values(cObj).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
+            if (db.members[uid]) {
+              db.members[uid].crimeCats = cObj;
+              db.members[uid].totalSkill = sum;
+            }
+          }
+          await new Promise(r => setTimeout(r, 800));
+        }
+        saveDB();
+        renderAll();
+        notify('Role-specific Crimes 2.0 skill scan complete!');
+      } catch (e) {
+        notify(`Scan stopped: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function syncPersonalOpenCprs() {
+      const pKey = document.getElementById('personalKey').value.trim();
+      if (!pKey) return notify('Paste a member personal API key first.', true);
+
+      const btn = document.getElementById('personalSyncBtn');
+      btn.disabled = true;
+      notify('Fetching member profile & all open OC slot CPRs via personal key...');
+
+      try {
+        const [uRes, cRes] = await Promise.all([
+          fetch(`https://api.torn.com/v2/user?key=${encodeURIComponent(pKey)}`).then(r => r.json()),
+          fetch(`https://api.torn.com/v2/faction/crimes?cat=available&key=${encodeURIComponent(pKey)}`).then(r => r.json())
+        ]);
+
+        const err = uRes.error || cRes.error;
+        if (err) throw new Error(err.error || 'Personal API Key Error');
+
+        const uid = uRes.player_id || uRes.profile?.id;
+        const uname = uRes.name || uRes.profile?.name || `ID ${uid}`;
+        if (!uid) throw new Error('Could not resolve player ID from personal key.');
+
+        let importedCount = 0;
+        (cRes.crimes || []).forEach(c => {
+          if (typeof c.difficulty === 'number') {
+            if (!db.crimeTiers) db.crimeTiers = {};
+            db.crimeTiers[c.name] = c.difficulty;
+          }
+          (c.slots || []).forEach(s => {
+            const cpr = s.user?.id === uid ? s.checkpoint_pass_rate : (!s.user && typeof s.checkpoint_pass_rate === 'number' ? s.checkpoint_pass_rate : null);
+            if (typeof cpr === 'number') {
+              if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+              const rk = `${c.name} :: ${s.position}`;
+              db.cprHistory[uid][rk] = {
+                cpr,
+                crime: c.name,
+                difficulty: c.difficulty,
+                updated: Date.now(),
+                source: 'personal'
+              };
+              importedCount++;
+            }
+          });
+        });
+
+        document.getElementById('personalKey').value = '';
+        saveDB();
+        renderAll();
+        notify(`Imported ${importedCount} exact open-seat CPRs for ${uname}!`);
+      } catch (e) {
+        notify(`Personal import failed: ${e.message}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function getMultiFactorCpr(uid, roleKey) {
+      const exactEntry = db.cprHistory[uid]?.[roleKey];
+      const runs = db.roleRunCounts[uid]?.[roleKey] || 0;
+      if (exactEntry && typeof exactEntry.cpr === 'number') {
+        const srcTag = exactEntry.source === 'personal'
+          ? 'Personal Key'
+          : (exactEntry.source === 'active' ? 'Live Slot' : 'Completed Log');
+        return { val: exactEntry.cpr, est: false, runs, source: srcTag };
+      }
+
+      const [crimePart, rolePart] = roleKey.split('::');
+      const crimeName = (crimePart || '').trim();
+      const roleName = (rolePart || roleKey).trim();
+
+      // 1) Check member's own verified CPR in the same role on a different crime tier
+      const selfCross = getCrossCrimeSelfAnchor(uid, crimeName, roleName);
+
+      // 2) Check CE neighbors on this exact crime+role using damped rank distance
+      const idx = db.ceOrder.indexOf(Number(uid));
+      let neighborEst = null;
+      let neighborSource = '';
+
+      if (idx !== -1) {
+        let up = null;
+        for (let i = idx - 1; i >= 0; i--) {
+          const anchorId = db.ceOrder[i];
+          const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
+          if (typeof v === 'number') {
+            up = { d: idx - i, v, id: anchorId };
+            break;
+          }
+        }
+
+        let down = null;
+        for (let i = idx + 1; i < db.ceOrder.length; i++) {
+          const anchorId = db.ceOrder[i];
+          const v = db.cprHistory[anchorId]?.[roleKey]?.cpr;
+          if (typeof v === 'number') {
+            down = { d: i - idx, v, id: anchorId };
+            break;
+          }
+        }
+
+        if (up || down) {
+          let baseEst = 0;
+          let refAnchorId = null;
+
+          if (up && down) {
+            const wUp = 1 / dampedRankDelta(up.d);
+            const wDown = 1 / dampedRankDelta(down.d);
+            baseEst = (up.v * wUp + down.v * wDown) / (wUp + wDown);
+            refAnchorId = up.d <= down.d ? up.id : down.id;
+            neighborSource = `CE Bracket (#${idx + 1 - up.d} / #${idx + 1 + down.d})`;
+          } else if (up) {
+            baseEst = up.v - dampedRankDelta(up.d);
+            refAnchorId = up.id;
+            neighborSource = `CE Neighbor (#${idx + 1 - up.d})`;
+          } else {
+            baseEst = down.v + dampedRankDelta(down.d);
+            refAnchorId = down.id;
+            neighborSource = `CE Neighbor (#${idx + 1 + down.d})`;
+          }
+
+          const skillAdj = computeSkillAdjustment(uid, refAnchorId, roleName);
+          const runBonus = Math.min(3.5, runs * 0.5);
+          neighborEst = Math.max(1, Math.min(99, Math.round(baseEst + skillAdj + runBonus)));
+        }
+      }
+
+      if (selfCross && typeof neighborEst === 'number') {
+        const blended = Math.round(selfCross.val * 0.6 + neighborEst * 0.4);
+        return {
+          val: blended,
+          est: true,
+          runs,
+          source: `${selfCross.sourceLabel} + ${neighborSource}`
+        };
+      }
+
+      if (selfCross) {
+        return {
+          val: selfCross.val,
+          est: true,
+          runs,
+          source: selfCross.sourceLabel
+        };
+      }
+
+      if (typeof neighborEst === 'number') {
+        return {
+          val: neighborEst,
+          est: true,
+          runs,
+          source: neighborSource
+        };
+      }
+
+      return null;
+    }
+
+    function renderAll() {
+      const retries = Number(document.getElementById('retrySelect').value || 2);
+      document.getElementById('kpiCrimes').textContent = db.activeCrimes.length;
+      document.getElementById('kpiMembers').textContent = db.ceOrder.length;
+
+      let logs = 0;
+      const roles = new Set();
+      Object.values(db.cprHistory).forEach(rObj => {
+        Object.keys(rObj).forEach(k => { logs++; roles.add(k); });
+      });
+      document.getElementById('kpiLogs').textContent = logs;
+
+      let totalRuns = 0;
+      Object.values(db.members).forEach(m => { totalRuns += (m.totalOcRuns || 0); });
+      document.getElementById('kpiRuns').textContent = totalRuns;
+
+      const sel = document.getElementById('roleSelect');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="ALL">All Observed Roles</option>' +
+        Array.from(roles).sort().map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      if (roles.has(prev)) sel.value = prev;
+
+      const fullOdds = [];
+      db.activeCrimes.forEach(c => {
+        const slots = c.slots || [];
+        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number').map(v => v / 100);
+        if (slots.length && probs.length === slots.length) {
+          fullOdds.push(calcWinOdds(probs, retries) * 100);
+        }
+      });
+      document.getElementById('kpiWin').textContent = fullOdds.length
+        ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%`
+        : '\u2014';
+
+      renderCrimes();
+      renderRoster();
+      renderOptimizer();
+    }
+
+    function renderCrimes() {
+      const grid = document.getElementById('crimesGrid');
+      const retries = Number(document.getElementById('retrySelect').value || 2);
+
+      if (!db.activeCrimes.length) {
+        grid.innerHTML = '<p class="muted">No active or planning OCs found.</p>';
+        return;
+      }
+
+      grid.innerHTML = db.activeCrimes.map(c => {
+        const slots = c.slots || [];
+        const probs = [];
+        const tierVal = resolveCrimeTier(c.name, c.difficulty) ?? '?';
+
+        const rows = slots.map(s => {
+          const uid = s.user?.id;
+          const m = uid ? db.members[uid] : null;
+          const rk = `${c.name} :: ${s.position}`;
+          const runs = uid ? (db.roleRunCounts[uid]?.[rk] || 0) : 0;
+          const runTag = runs > 0 ? ` <span class="run-tag">${runs}x</span>` : '';
+          const label = m
+            ? `${escapeHtml(m.name)} (#${m.ceRank || '?'})${runTag}`
+            : (uid ? `ID ${uid}` : 'Open Seat');
+          const cpr = s.checkpoint_pass_rate;
+          if (typeof cpr === 'number') probs.push(cpr / 100);
+
+          const badge = typeof cpr === 'number'
+            ? `<span class="badge ${getBadge(cpr)}">${cpr}%</span>`
+            : `<span class="badge warn">Empty</span>`;
+
+          return `
+            <li class="slot-row">
+              <div class="slot-main">
+                <span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span>
+                ${badge}
+              </div>
+            </li>
+          `;
+        }).join('');
+
+        let headerBadge = `<span class="badge warn">${escapeHtml(c.status || 'Recruiting')}</span>`;
+        if (probs.length > 0) {
+          const floorPct = Math.min(...probs) * 100;
+          if (slots.length && probs.length === slots.length) {
+            const pct = (calcWinOdds(probs, retries) * 100).toFixed(1);
+            headerBadge = `
+              <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+                <span class="badge ${getBadge(Number(pct))}">Win Odds: ${pct}%</span>
+                <span class="src-pill">Floor: ${floorPct.toFixed(0)}%</span>
+              </div>
+            `;
+          } else {
+            headerBadge = `
+              <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
+                <span class="badge warn">${escapeHtml(c.status || 'Recruiting')}</span>
+                <span class="src-pill">Filled Floor: ${floorPct.toFixed(0)}%</span>
+              </div>
+            `;
+          }
+        }
+
+        return `
+          <div class="card crime-card">
+            <div class="crime-top">
+              <div>
+                <div class="crime-name">${escapeHtml(c.name)}</div>
+                <div class="crime-meta">Tier ${escapeHtml(tierVal)} &bull; ${escapeHtml(c.status || 'Planning')}</div>
+              </div>
+              ${headerBadge}
+            </div>
+            <ul class="slot-list">${rows}</ul>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRoster() {
+      const body = document.getElementById('rosterBody');
+      const roleFilter = document.getElementById('roleSelect').value;
+      const q = document.getElementById('searchBox').value.trim().toLowerCase();
+      const totalMembers = db.ceOrder.length;
+
+      if (!totalMembers) {
+        body.innerHTML = '<tr><td colspan="6" class="muted">Sync faction data to populate CE rankings.</td></tr>';
+        return;
+      }
+
+      const roleName = roleFilter !== 'ALL' ? (roleFilter.split('::')[1]?.trim() || '') : '';
+
+      const html = db.ceOrder.map((uid, idx) => {
+        const m = db.members[uid] || { name: `ID ${uid}`, status: 'Unknown' };
+        if (q && !m.name.toLowerCase().includes(q)) return '';
+
+        const band = getMemberTierBand(uid, idx + 1, totalMembers);
+        const tierBadgeClass = band.empirical ? 'good' : 'info';
+
+        let cprCell = '';
+        if (roleFilter === 'ALL') {
+          const hist = Object.entries(db.cprHistory[uid] || {});
+          cprCell = hist.length
+            ? hist.map(([rk, d]) => {
+                const rCount = db.roleRunCounts[uid]?.[rk] || 0;
+                const rBadge = rCount > 0 ? `<span class="run-tag">${rCount}x</span>` : '';
+                return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${d.cpr}%</strong>${rBadge}</span>`;
+              }).join('')
+            : '<span class="muted">No observed slots yet &mdash; ideal for calibration scouting</span>';
+        } else {
+          const info = getMultiFactorCpr(uid, roleFilter);
+          if (info) {
+            const rTag = info.runs > 0 ? ` &bull; ${info.runs}x runs` : '';
+            const srcTag = info.source ? ` &bull; ${escapeHtml(info.source)}` : '';
+            cprCell = info.est
+              ? `<span class="badge est">~${info.val}% (Est${rTag}${srcTag})</span>`
+              : `<span class="badge ${getBadge(info.val)}">${info.val}% (${escapeHtml(info.source || 'Verified')}${rTag})</span>`;
+          } else {
+            cprCell = '<span class="muted">No anchor data for this role</span>';
+          }
+        }
+
+        const relSkill = getRoleSpecificSkill(uid, roleName);
+        const skillDisplay = typeof relSkill === 'number' && relSkill > 0 ? relSkill.toLocaleString() : '\u2014';
+
+        return `
+          <tr>
+            <td><span class="rank-pill">#${idx + 1}</span></td>
+            <td><strong>${escapeHtml(m.name)}</strong></td>
+            <td><span class="badge ${tierBadgeClass}">${escapeHtml(band.label)}</span></td>
+            <td>${m.totalOcRuns || 0}</td>
+            <td>${skillDisplay}</td>
+            <td>${cprCell}</td>
+          </tr>
+        `;
+      }).filter(Boolean).join('');
+
+      body.innerHTML = html || '<tr><td colspan="6" class="muted">No matching members.</td></tr>';
+    }
+
+    function renderOptimizer() {
+      const grid = document.getElementById('optGrid');
+      const totalMembers = db.ceOrder.length;
+      if (!db.activeCrimes.length || !totalMembers) {
+        grid.innerHTML = '<p class="muted">Sync faction data first.</p>';
+        return;
+      }
+
+      const mode = document.getElementById('optMode').value;
+      const minCprCutoff = Number(document.getElementById('minCprCutoff').value || 65);
+      const targetCpr = Math.max(minCprCutoff, Number(document.getElementById('targetCpr').value || 78));
+      const protectHighCe = document.getElementById('protectHighCe').checked;
+      const onlyRecruiting = document.getElementById('onlyRecruitingOpt').checked;
+
+      const busy = new Set();
+      db.activeCrimes.forEach(c => (c.slots || []).forEach(s => { if (s.user?.id) busy.add(s.user.id); }));
+
+      const globalAvailable = db.ceOrder.filter(uid => !busy.has(uid));
+      const globallyAssigned = new Set();
+
+      const candidateCrimes = onlyRecruiting
+        ? db.activeCrimes.filter(isRecruitingOrPlanning)
+        : db.activeCrimes;
+
+      const sortedCrimes = [...candidateCrimes].sort((a, b) => {
+        const ta = resolveCrimeTier(a.name, a.difficulty) || 0;
+        const tb = resolveCrimeTier(b.name, b.difficulty) || 0;
+        return tb - ta;
+      });
+
+      const cards = sortedCrimes.map(c => {
+        const open = (c.slots || []).filter(s => !s.user?.id);
+        if (!open.length) return '';
+
+        const crimeTier = Number(resolveCrimeTier(c.name, c.difficulty) || 4);
+
+        const rows = open.map(s => {
+          const rk = `${c.name} :: ${s.position}`;
+          let pool = globalAvailable.filter(uid => !globallyAssigned.has(uid));
+
+          if (protectHighCe && crimeTier <= 4) {
+            const nonElitePool = pool.filter(uid => {
+              const rank = db.members[uid]?.ceRank || 999;
+              const band = getMemberTierBand(uid, rank, totalMembers);
+              return band.idealTier < 7;
+            });
+            if (nonElitePool.length > 0) pool = nonElitePool;
+          }
+
+          let rejectedBelowCutoff = 0;
+
+          const eligible = pool.map(uid => {
+            const m = db.members[uid] || { ceRank: 999, name: `ID ${uid}` };
+            const band = getMemberTierBand(uid, m.ceRank, totalMembers);
+            const info = getMultiFactorCpr(uid, rk);
+            const knownRolesCount = Object.keys(db.cprHistory[uid] || {}).length;
+            const hasExactForRole = typeof db.cprHistory[uid]?.[rk]?.cpr === 'number';
+            const tierDiff = Math.abs(band.idealTier - crimeTier);
+
+            if (info && info.val < minCprCutoff) {
+              rejectedBelowCutoff++;
+              return null;
+            }
+
+            if (!info && tierDiff > 1) {
+              return null;
+            }
+
+            let score = 0;
+            if (mode === 'max_power') {
+              score = info ? info.val : (100 - (m.ceRank / totalMembers) * 50);
+            } else {
+              if (info) {
+                if (info.val >= targetCpr) {
+                  const overkill = Math.max(0, info.val - (targetCpr + 10));
+                  score += 100 - (overkill * 0.65);
+                } else {
+                  score += 80 - ((targetCpr - info.val) * 0.8);
+                }
+              } else {
+                score += 88 - (tierDiff * 10);
+              }
+
+              score -= tierDiff * 8;
+
+              if (mode === 'tier_scout' && tierDiff <= 1) {
+                if (!hasExactForRole) score += 18;
+                if (knownRolesCount === 0) score += 12;
+              }
+            }
+
+            return { uid, m, band, info, hasExactForRole, knownRolesCount, tierDiff, score };
+          }).filter(Boolean).sort((a, b) => b.score - a.score);
+
+          if (!eligible.length) {
+            const reasonNote = rejectedBelowCutoff > 0
+              ? `<span class="src-pill">${rejectedBelowCutoff} excluded (&lt;${minCprCutoff}%)</span>`
+              : '';
+            return `
+              <li class="slot-row">
+                <div class="slot-main">
+                  <span><span class="slot-role">${escapeHtml(s.position)}</span><span class="muted">No available member &ge; ${minCprCutoff}%</span></span>
+                  <span class="badge bad">Skip / Wait</span>
+                </div>
+                ${reasonNote ? `<div class="slot-sub">${reasonNote}</div>` : ''}
+              </li>
+            `;
+          }
+
+          const best = eligible[0];
+          globallyAssigned.add(best.uid);
+
+          let badgeHtml = '';
+          let sourceLine = '';
+
+          if (best.info) {
+            const runStr = best.info.runs > 0 ? ` (${best.info.runs}x)` : '';
+            if (best.info.est) {
+              badgeHtml = `<span class="badge est">~${best.info.val}% Est${runStr}</span>`;
+            } else {
+              badgeHtml = `<span class="badge ${getBadge(best.info.val)}">${best.info.val}%${runStr}</span>`;
+            }
+            if (best.info.source) {
+              sourceLine += `<span class="src-pill">${escapeHtml(best.info.source)}</span>`;
+            }
+          } else {
+            badgeHtml = `<span class="badge scout">Scout &bull; CE #${best.m.ceRank} (${escapeHtml(best.band.label.split(' (')[0])})</span>`;
+            sourceLine += `<span class="src-pill">Calibration Scout</span>`;
+          }
+
+          const backups = eligible.slice(1, 3);
+          const backupHtml = backups.length
+            ? backups.map(b => {
+                const bVal = b.info ? `${b.info.est ? '~' : ''}${b.info.val}%` : `Scout #${b.m.ceRank}`;
+                return `<span class="backup-pill">Alt: ${escapeHtml(b.m.name)} (${bVal})</span>`;
+              }).join('')
+            : '';
+
+          return `
+            <li class="slot-row">
+              <div class="slot-main">
+                <span><span class="slot-role">${escapeHtml(s.position)}</span>${escapeHtml(best.m.name)} <span class="muted" style="font-size:11px;">(#${best.m.ceRank})</span></span>
+                ${badgeHtml}
+              </div>
+              <div class="slot-sub">
+                ${sourceLine}
+                ${backupHtml}
+              </div>
+            </li>
+          `;
+        }).join('');
+
+        return `
+          <div class="card crime-card">
+            <div class="crime-top">
+              <div>
+                <div class="crime-name">${escapeHtml(c.name)}</div>
+                <div class="crime-meta">Tier ${crimeTier} &bull; ${escapeHtml(c.status || 'Planning')} &bull; ${open.length} Open Seat(s)</div>
+              </div>
+              <span class="badge info">Tier-${crimeTier} (&ge;${minCprCutoff}%)</span>
+            </div>
+            <ul class="slot-list">${rows}</ul>
+          </div>
+        `;
+      }).filter(Boolean).join('');
+
+      grid.innerHTML = cards || '<p class="muted">No open recruiting/planning seats need filling right now!</p>';
+    }
+
+    function exportDB() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `torn-oc2-empirical-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importDB(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!data.cprHistory) throw new Error('Invalid DB file.');
+          Object.entries(data.cprHistory).forEach(([uid, roles]) => {
+            if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+            Object.entries(roles).forEach(([rk, entry]) => {
+              if (!db.cprHistory[uid][rk] || (entry.updated || 0) > (db.cprHistory[uid][rk].updated || 0)) {
+                db.cprHistory[uid][rk] = entry;
+              }
+            });
+          });
+          if (data.roleRunCounts) {
+            Object.entries(data.roleRunCounts).forEach(([uid, rMap]) => {
+              if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+              Object.entries(rMap).forEach(([rk, cnt]) => {
+                db.roleRunCounts[uid][rk] = Math.max(db.roleRunCounts[uid][rk] || 0, cnt);
+              });
+            });
+          }
+          saveDB();
+          renderAll();
+          notify('Database merged successfully.');
+        } catch (err) {
+          notify(`Import error: ${err.message}`, true);
+        }
+      };
+      r.readAsText(file);
+    }
+
+    function resetDB() {
+      if (!confirm('Clear all saved CPR history, role run counts, and faction data?')) return;
+      localStorage.removeItem(DB_KEY);
+      localStorage.removeItem('torn_oc2_multifactor_db_v3');
+      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [] };
+      renderAll();
+      notify('Local database cleared.');
+    }
+  </script>
+</body>
+</html>
