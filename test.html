@@ -1406,7 +1406,6 @@
               }
             }
           });
-        });
           const stLower = String(c.status || '').toLowerCase();
           const isSuccess = ['completed', 'success', 'succeeded', 'passed'].includes(stLower) || (c.success === true);
           const isFail = ['failed', 'fail', 'critical fail', 'aborted'].includes(stLower) || (c.success === false);
