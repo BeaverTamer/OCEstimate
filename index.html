@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Torn OC 2.0 Command Center & Tier-Matched Predictor</title>
+  <title>Torn OC 2.0 Command Center & Empirical Tier Predictor</title>
   <style>
     :root {
       --bg-base: #090d16;
@@ -468,8 +468,8 @@
       <div class="brand">
         <div class="brand-icon">OC</div>
         <div>
-          <h1>Torn OC 2.0 Tier-Matched Command Center</h1>
-          <p>Hard Minimum CPR Gate &bull; Right-Sized Tier Matching &bull; Calibration Scouting</p>
+          <h1>Torn OC 2.0 Empirical Tier Predictor</h1>
+          <p>Real CPR-Driven Tier Brackets &bull; Hard 65% Cutoff &bull; Calibration Scouting</p>
         </div>
       </div>
       <div class="btn-row">
@@ -559,7 +559,7 @@
 
     <section id="tabRoster" class="tab-pane">
       <div class="section-bar">
-        <h2>Official CE Order + Role Experience + Multi-Factor CPR Estimates</h2>
+        <h2>Official CE Order + Empirical Tier Brackets + Multi-Factor CPRs</h2>
         <div class="btn-row">
           <select id="roleSelect" onchange="renderRoster()">
             <option value="ALL">All Observed Roles</option>
@@ -573,7 +573,7 @@
             <tr>
               <th>CE Rank</th>
               <th>Member</th>
-              <th>Tier Bracket</th>
+              <th>Proven Tier Bracket</th>
               <th>OCs Run</th>
               <th>Role Skill Index</th>
               <th>Verified &amp; Multi-Factor Estimated CPRs</th>
@@ -590,7 +590,7 @@
       <div class="section-bar">
         <div>
           <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
-          <p class="muted" style="font-size:12px;">Hard-excludes anyone below your Minimum CPR Cutoff so weak candidates aren't wasted on high-tier crimes—leaving them available for lower tiers where they actually pass.</p>
+          <p class="muted" style="font-size:12px;">Uses each member's actual proven tier bracket (based on their real CPRs) and hard-excludes anyone below your Minimum CPR Cutoff.</p>
         </div>
       </div>
 
@@ -607,7 +607,7 @@
         <div class="btn-row">
           <label class="muted" style="font-size:13px;">Hard Min CPR Cutoff:</label>
           <input type="number" id="minCprCutoff" value="65" min="1" max="95" onchange="renderOptimizer()" />
-          <span class="muted" style="font-size:12px;">% (Ignore below this)</span>
+          <span class="muted" style="font-size:12px;">%</span>
         </div>
 
         <div class="btn-row">
@@ -619,7 +619,7 @@
         <div class="btn-row">
           <label class="check-label">
             <input type="checkbox" id="protectHighCe" checked onchange="renderOptimizer()" />
-            Reserve Top 25% CE for Tier 6+
+            Reserve T7+ Members for High-Tier OCs
           </label>
         </div>
       </div>
@@ -631,8 +631,31 @@
   </main>
 
   <script>
-    const DB_KEY = 'torn_oc2_multifactor_db_v2';
+    const DB_KEY = 'torn_oc2_multifactor_db_v3';
     const KEY_STORE = 'torn_oc2_glass_apikey';
+
+    // Known Torn OC 2.0 scenario difficulty tiers for historical/logged lookups
+    const KNOWN_CRIME_TIERS = {
+      'pet project': 1,
+      'cash me if you can': 2,
+      'best of the lot': 2,
+      'gaslight the way': 3,
+      'market forces': 3,
+      'smoke and wing mirrors': 3,
+      'plucking the lotus petal': 4,
+      'stage fright': 4,
+      'snow blind': 4,
+      'guardian angels': 5,
+      'leave no trace': 5,
+      'no reserve': 5,
+      'bidding war': 6,
+      'counter offer': 6,
+      'honey trap': 6,
+      'blast from the past': 7,
+      'break the bank': 8,
+      'stacking the deck': 8,
+      'ace in the hole': 9
+    };
 
     const ROLE_SKILL_MAP = {
       'picklock': ['theft', 'burglary', 'pickpocketing', 'shoplifting'],
@@ -665,6 +688,7 @@
         members: {},
         ceOrder: [],
         cprHistory: {},
+        crimeTiers: {},
         roleRunCounts: {},
         processedCrimeIds: [],
         activeCrimes: []
@@ -718,13 +742,78 @@
       return 'bad';
     }
 
-    function getMemberTierBand(ceRank, totalMembers) {
-      if (!ceRank || !totalMembers) return { label: 'T4–T6', minTier: 4, maxTier: 6, idealTier: 5 };
+    function resolveCrimeTier(crimeName) {
+      if (!crimeName) return null;
+      if (db.crimeTiers && typeof db.crimeTiers[crimeName] === 'number') {
+        return db.crimeTiers[crimeName];
+      }
+      const lower = crimeName.trim().toLowerCase();
+      return KNOWN_CRIME_TIERS[lower] || null;
+    }
+
+    // Empirical Tier Bracket calculation:
+    // Uses the member's actual verified CPRs across known crime tiers first!
+    // Only falls back to CE percentile when the member has zero logged CPRs.
+    function getMemberTierBand(uid, ceRank, totalMembers) {
+      const hist = db.cprHistory[uid] || {};
+      const qualifiedTiers = [];
+      let bestEvidence = null;
+
+      Object.entries(hist).forEach(([rk, data]) => {
+        const crimeName = data.crime || rk.split('::')[0]?.trim();
+        const tier = data.difficulty || resolveCrimeTier(crimeName);
+        if (typeof tier === 'number' && typeof data.cpr === 'number') {
+          if (data.cpr >= 65) {
+            qualifiedTiers.push({ tier, cpr: data.cpr });
+          }
+          if (!bestEvidence || tier > bestEvidence.tier || (tier === bestEvidence.tier && data.cpr > bestEvidence.cpr)) {
+            bestEvidence = { tier, cpr: data.cpr };
+          }
+        }
+      });
+
+      // If we have actual CPR evidence for this member, derive their proven tier range directly!
+      if (qualifiedTiers.length > 0) {
+        const maxProven = Math.max(...qualifiedTiers.map(q => q.tier));
+        const bestAtMax = Math.max(...qualifiedTiers.filter(q => q.tier === maxProven).map(q => q.cpr));
+        // If they pass maxProven at >= 78%, they can likely handle maxProven + 1 as well
+        const reachTier = bestAtMax >= 78 ? Math.min(9, maxProven + 1) : maxProven;
+        const lowTier = Math.max(1, maxProven - 1);
+        const idealTier = bestAtMax >= 75 ? reachTier : maxProven;
+
+        let tag = 'Proven';
+        if (idealTier >= 7) tag = 'Elite';
+        else if (idealTier >= 5) tag = 'High';
+        else if (idealTier >= 3) tag = 'Mid';
+        else tag = 'Starter';
+
+        return {
+          label: `T${lowTier}–T${reachTier} (${tag})`,
+          minTier: lowTier,
+          maxTier: reachTier,
+          idealTier,
+          empirical: true
+        };
+      }
+
+      if (bestEvidence && bestEvidence.cpr < 65) {
+        const safeTier = Math.max(1, bestEvidence.tier - 1);
+        return {
+          label: `T1–T${safeTier} (Calibrating)`,
+          minTier: 1,
+          maxTier: safeTier,
+          idealTier: safeTier,
+          empirical: true
+        };
+      }
+
+      // Fallback when member has zero logged CPRs: estimate from faction CE percentile
+      if (!ceRank || !totalMembers) return { label: 'T3–T5 (CE Est)', minTier: 3, maxTier: 5, idealTier: 4, empirical: false };
       const pct = ceRank / totalMembers;
-      if (pct <= 0.15) return { label: 'T7–T9 (Elite)', minTier: 6, maxTier: 10, idealTier: 8 };
-      if (pct <= 0.35) return { label: 'T5–T7 (High)', minTier: 5, maxTier: 8, idealTier: 6 };
-      if (pct <= 0.65) return { label: 'T3–T5 (Mid)', minTier: 3, maxTier: 6, idealTier: 4 };
-      return { label: 'T1–T3 (Starter)', minTier: 1, maxTier: 4, idealTier: 2 };
+      if (pct <= 0.15) return { label: 'T7–T9 (CE Est)', minTier: 6, maxTier: 10, idealTier: 8, empirical: false };
+      if (pct <= 0.40) return { label: 'T5–T7 (CE Est)', minTier: 5, maxTier: 8, idealTier: 6, empirical: false };
+      if (pct <= 0.85) return { label: 'T3–T5 (CE Est)', minTier: 3, maxTier: 6, idealTier: 4, empirical: false };
+      return { label: 'T1–T3 (CE Est)', minTier: 1, maxTier: 4, idealTier: 2, empirical: false };
     }
 
     function getRoleSpecificSkill(uid, roleName = '') {
@@ -774,6 +863,8 @@
         const err = mRes.error || ceRes.error || availRes.error || compRes.error;
         if (err) throw new Error(err.error || 'Torn API Error');
 
+        if (!db.crimeTiers) db.crimeTiers = {};
+
         const validIds = new Set();
         (mRes.members || []).forEach(m => {
           validIds.add(m.id);
@@ -795,23 +886,36 @@
         let newlyProcessed = 0;
 
         (compRes.crimes || []).forEach(c => {
-          if (processedSet.has(c.id)) return;
-          processedSet.add(c.id);
-          newlyProcessed++;
+          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
+          const isNew = !processedSet.has(c.id);
+          if (isNew) {
+            processedSet.add(c.id);
+            newlyProcessed++;
+          }
 
           (c.slots || []).forEach(s => {
             const uid = s.user?.id;
             if (!uid) return;
-            if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
             const rk = `${c.name} :: ${s.position}`;
-            db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
-            if (db.members[uid]) {
-              db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
+            if (isNew) {
+              if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+              db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
+              if (db.members[uid]) {
+                db.members[uid].totalOcRuns = (db.members[uid].totalOcRuns || 0) + 1;
+              }
             }
             if (typeof s.checkpoint_pass_rate === 'number') {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               if (!db.cprHistory[uid][rk]) {
-                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, updated: Date.now(), source: 'completed' };
+                db.cprHistory[uid][rk] = {
+                  cpr: s.checkpoint_pass_rate,
+                  crime: c.name,
+                  difficulty: c.difficulty,
+                  updated: Date.now(),
+                  source: 'completed'
+                };
+              } else if (typeof c.difficulty === 'number') {
+                db.cprHistory[uid][rk].difficulty = c.difficulty;
               }
             }
           });
@@ -822,13 +926,20 @@
         let logged = 0;
 
         db.activeCrimes.forEach(c => {
+          if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
             const uid = s.user?.id;
             const cpr = s.checkpoint_pass_rate;
             if (uid && typeof cpr === 'number') {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${s.position}`;
-              db.cprHistory[uid][rk] = { cpr, updated: Date.now(), source: 'active' };
+              db.cprHistory[uid][rk] = {
+                cpr,
+                crime: c.name,
+                difficulty: c.difficulty,
+                updated: Date.now(),
+                source: 'active'
+              };
               logged++;
             }
           });
@@ -898,12 +1009,22 @@
 
         let importedCount = 0;
         (cRes.crimes || []).forEach(c => {
+          if (typeof c.difficulty === 'number') {
+            if (!db.crimeTiers) db.crimeTiers = {};
+            db.crimeTiers[c.name] = c.difficulty;
+          }
           (c.slots || []).forEach(s => {
             const cpr = s.user?.id === uid ? s.checkpoint_pass_rate : (!s.user && typeof s.checkpoint_pass_rate === 'number' ? s.checkpoint_pass_rate : null);
             if (typeof cpr === 'number') {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${s.position}`;
-              db.cprHistory[uid][rk] = { cpr, updated: Date.now(), source: 'personal' };
+              db.cprHistory[uid][rk] = {
+                cpr,
+                crime: c.name,
+                difficulty: c.difficulty,
+                updated: Date.now(),
+                source: 'personal'
+              };
               importedCount++;
             }
           });
@@ -1087,7 +1208,8 @@
         const m = db.members[uid] || { name: `ID ${uid}`, status: 'Unknown' };
         if (q && !m.name.toLowerCase().includes(q)) return '';
 
-        const band = getMemberTierBand(idx + 1, totalMembers);
+        const band = getMemberTierBand(uid, idx + 1, totalMembers);
+        const tierBadgeClass = band.empirical ? 'good' : 'info';
 
         let cprCell = '';
         if (roleFilter === 'ALL') {
@@ -1118,7 +1240,7 @@
           <tr>
             <td><span class="rank-pill">#${idx + 1}</span></td>
             <td><strong>${m.name}</strong></td>
-            <td><span class="badge info">${band.label}</span></td>
+            <td><span class="badge ${tierBadgeClass}">${band.label}</span></td>
             <td>${m.totalOcRuns || 0}</td>
             <td>${skillDisplay}</td>
             <td>${cprCell}</td>
@@ -1129,7 +1251,6 @@
       body.innerHTML = html || '<tr><td colspan="6" class="muted">No matching members.</td></tr>';
     }
 
-    // Tier-Matched + Hard Minimum CPR Cutoff Optimizer
     function renderOptimizer() {
       const grid = document.getElementById('optGrid');
       const totalMembers = db.ceOrder.length;
@@ -1149,7 +1270,6 @@
       const globalAvailable = db.ceOrder.filter(uid => !busy.has(uid));
       const globallyAssigned = new Set();
 
-      // Process highest-tier crimes first so elite/high-CE players fill Tier 6-8 first
       const sortedCrimes = [...db.activeCrimes].sort((a, b) => (b.difficulty || 0) - (a.difficulty || 0));
 
       const cards = sortedCrimes.map(c => {
@@ -1162,31 +1282,27 @@
           const rk = `${c.name} :: ${s.position}`;
           let pool = globalAvailable.filter(uid => !globallyAssigned.has(uid));
 
-          // Protect top 25% CE members from low-tier (T1-T4) crimes
           if (protectHighCe && crimeTier <= 4) {
             const nonElitePool = pool.filter(uid => {
               const rank = db.members[uid]?.ceRank || 999;
-              return (rank / totalMembers) > 0.25;
+              const band = getMemberTierBand(uid, rank, totalMembers);
+              return band.idealTier < 7;
             });
             if (nonElitePool.length > 0) pool = nonElitePool;
           }
 
-          // Evaluate every available candidate and HARD-FILTER anyone below minCprCutoff
           const eligible = pool.map(uid => {
             const m = db.members[uid] || { ceRank: 999 };
-            const band = getMemberTierBand(m.ceRank, totalMembers);
+            const band = getMemberTierBand(uid, m.ceRank, totalMembers);
             const info = getMultiFactorCpr(uid, rk);
             const knownRolesCount = Object.keys(db.cprHistory[uid] || {}).length;
             const hasExactForRole = typeof db.cprHistory[uid]?.[rk]?.cpr === 'number';
             const tierDiff = Math.abs(band.idealTier - crimeTier);
 
-            // Hard cutoff: if we have a verified or estimated CPR and it is < minCprCutoff, reject!
             if (info && info.val < minCprCutoff) {
               return null;
             }
 
-            // If we have NO CPR anchor for this role yet, only allow scouting if member's tier band
-            // is within 1 tier of the crime's difficulty (prevents bottom CE players from being suggested for T6+)
             if (!info && tierDiff > 1) {
               return null;
             }
@@ -1197,15 +1313,12 @@
             } else {
               if (info) {
                 if (info.val >= targetCpr) {
-                  // Sweet spot right around targetCpr to targetCpr + 10%
                   const overkill = Math.max(0, info.val - (targetCpr + 10));
                   score += 100 - (overkill * 0.65);
                 } else {
-                  // Between minCprCutoff (65%) and targetCpr (78%): valid fallback, slightly lower score
                   score += 80 - ((targetCpr - info.val) * 0.8);
                 }
               } else {
-                // Uncalibrated member inside appropriate tier bracket (tierDiff <= 1)
                 score += 88 - (tierDiff * 10);
               }
 
@@ -1268,7 +1381,7 @@
       const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `torn-oc2-tiermatched-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `torn-oc2-empirical-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
     }
 
@@ -1309,7 +1422,7 @@
     function resetDB() {
       if (!confirm('Clear all saved CPR history, role run counts, and faction data?')) return;
       localStorage.removeItem(DB_KEY);
-      db = { members: {}, ceOrder: [], cprHistory: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [] };
+      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, processedCrimeIds: [], activeCrimes: [] };
       renderAll();
       notify('Local database cleared.');
     }
