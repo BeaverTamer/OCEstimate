@@ -471,6 +471,11 @@
         </div>
       </div>
       <div id="viewerBadge" class="badge info" style="display:none;margin-top:8px;"></div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn-ghost" onclick="exportDB()">Export Board Data</button>
+        <label class="btn-ghost file-btn">Import Board Data<input type="file" id="importInput" accept=".json,application/json" onchange="importDB(event)" hidden /></label>
+        <button type="button" class="btn-danger" onclick="resetDB()">Reset Local Copy</button>
+      </div>
     </div>
   </div>
 
@@ -499,23 +504,20 @@
       <div class="card">
         <span class="kpi-title">Avg Win Odds</span>
         <div class="kpi-num" id="kpiWin">&mdash;</div>
-        <div class="kpi-sub">Multi-slot approximation</div>
+        <div class="kpi-sub">Scenario flowchart results</div>
       </div>
     </section>
 
     <nav class="nav-tabs">
       <button type="button" class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
       <button type="button" class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
-      <button type="button" class="nav-tab" onclick="openTab('tabOpt', this)">Tier-Matched Seat Optimizer</button>
+      <button type="button" class="nav-tab" onclick="openTab('tabOpt', this)">Exact-CPR Seat Recommender</button>
     </nav>
 
     <section id="tabCrimes" class="tab-pane active">
       <div class="section-bar">
         <h2>Active &amp; Planning Scenarios</h2>
         <p class="muted" style="font-size:12px;">Overall success uses Torn scenario flowcharts. A result appears only when every position is filled and has an exact CPR. Only the scenario name and CPR numbers are sent to the probability service; no player IDs or Torn API keys are sent.</p>
-        <div class="btn-row">
-          <span class="muted" style="font-size:12px;">Success odds use the actual scenario flowchart, not a generic retry formula.</span>
-        </div>
       </div>
       <div id="crimesGrid" class="crimes-grid">
         <p class="muted">Loading OCs...</p>
@@ -541,7 +543,7 @@
               <th class="sortable" data-sort="lastJoined" onclick="setRosterSort('lastJoined')">Last Joined OC <span class="sort-ind" id="sort-lastJoined"></span></th>
               <th class="sortable" data-sort="tier" onclick="setRosterSort('tier')">Tier Range <span class="sort-ind" id="sort-tier"></span></th>
               <th class="sortable" data-sort="runs" onclick="setRosterSort('runs')">Runs <span class="sort-ind" id="sort-runs"></span></th>
-              <th>Verified &amp; Est. CPRs</th>
+              <th>Verified CPRs</th>
             </tr>
           </thead>
           <tbody id="rosterBody">
@@ -604,6 +606,7 @@
     const FIREBASE_ENDPOINT = `${FIREBASE_BASE_URL}/oc2_boards/${BOARD_ID}.json`;
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
+    const LEGACY_DB_KEY = 'torn_oc2_multifactor_db_v3';
     const MAX_PROCESSED_IDS = 1500;
     const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
     const TORN_API_ORIGIN = 'https://api.torn.com/';
@@ -661,18 +664,20 @@
     }
 
     let db = (() => {
+      const empty = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
       try {
-        const raw = localStorage.getItem(DB_KEY);
+        let raw = localStorage.getItem(DB_KEY);
+        let migrated = false;
+        if (!raw) { raw = localStorage.getItem(LEGACY_DB_KEY); migrated = Boolean(raw); }
         if (raw) {
           const parsed = JSON.parse(raw);
           purgeZeroCprs(parsed);
-          return parsed;
+          const restored = { ...empty, ...parsed };
+          if (migrated) localStorage.setItem(DB_KEY, JSON.stringify(restored));
+          return restored;
         }
       } catch (e) {}
-      return {
-        members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {},
-        roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0
-      };
+      return empty;
     })();
 
 
