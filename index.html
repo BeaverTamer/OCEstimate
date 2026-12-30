@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://www.tornstats.com https://tornprobability.com:3000 https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://www.tornstats.com https://tornproxy.thebeavertamer.workers.dev https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
   <meta name="referrer" content="no-referrer" />
   <title>Razers OC Intelligence &amp; Assignment Center</title>
   <style>
@@ -1140,8 +1140,8 @@
     }
 
     // Torn's scenario flowchart API replaces the old independent-checkpoint retry approximation.
-    const OC_PROBABILITY_API = "https://tornprobability.com:3000/api/CalculateSuccess";
-    const OC_ROLE_WEIGHTS_API = "https://tornprobability.com:3000/api/GetRoleWeights";
+    const OC_PROBABILITY_API = "https://tornproxy.thebeavertamer.workers.dev/oc/probability/calculate";
+    const OC_ROLE_WEIGHTS_API = "https://tornproxy.thebeavertamer.workers.dev/oc/probability/weights";
     const OC_ROLE_WEIGHTS_CACHE_KEY = "razers_oc_role_weights_v1";
     let ocRoleWeights = {};
     const OC_PROBABILITY_CACHE = new Map();
