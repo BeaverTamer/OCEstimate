@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://www.tornstats.com https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.torn.com https://www.tornstats.com https://tornprobability.com:3000 https://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebaseio.com wss://*.firebasedatabase.app; img-src 'self' data:; base-uri 'none'; form-action 'none';" />
   <meta name="referrer" content="no-referrer" />
   <title>Razers OC Intelligence &amp; Assignment Center</title>
   <style>
@@ -512,6 +512,7 @@
     <section id="tabCrimes" class="tab-pane active">
       <div class="section-bar">
         <h2>Active &amp; Planning Scenarios</h2>
+        <p class="muted" style="font-size:12px;">Overall success uses Torn scenario flowcharts. A result appears only when every position is filled and has an exact CPR. Only the scenario name and CPR numbers are sent to the probability service; no player IDs or Torn API keys are sent.</p>
         <div class="btn-row">
           <span class="muted" style="font-size:12px;">Success odds use the actual scenario flowchart, not a generic retry formula.</span>
         </div>
@@ -553,8 +554,8 @@
     <section id="tabOpt" class="tab-pane">
       <div class="section-bar">
         <div>
-          <h2>Tier-Matched &amp; Calibration Seat Optimizer</h2>
-          <p class="muted" style="font-size:12px;">Matches open seats using verified CPRs, cross-crime anchors, CE curves, and minimum CPR cutoff.</p>
+          <h2>Exact-CPR Seat Recommender</h2>
+          <p class="muted" style="font-size:12px;">Ranks available members by exact CPR for the specific scenario position. Prior uses break ties and indicate experience; they are not treated as a hidden success bonus.</p>
         </div>
       </div>
 
@@ -1618,7 +1619,8 @@
           const outcomes = Object.entries(calc.outcomes || {}).map(([name, value]) => `${name}: ${value.toFixed(2)}%`).join(' | ');
           headerBadge = `<span class="badge ${getBadge(calc.rate)}" title="${escapeHtml(calc.basis)}${outcomes ? ' • ' + escapeHtml(outcomes) : ''}">Success: ${calc.rate.toFixed(2)}%</span>`;
         } else if (calc?.error) headerBadge = `<span class="badge bad" title="${escapeHtml(calc.error)}">Calculation unavailable</span>`;
-        else if (calc?.missing?.length) headerBadge = `<span class="badge warn" title="Missing exact CPR: ${escapeHtml(calc.missing.join(', '))}">Need CPR: ${calc.missing.length} seat(s)</span>`;
+        else if (filledCount < slots.length) headerBadge = `<span class="badge warn">Waiting for members: ${filledCount}/${slots.length}</span>`;
+        else if (calc?.missing?.length) headerBadge = `<span class="badge warn" title="Missing exact CPR: ${escapeHtml(calc.missing.join(', '))}">Missing exact CPR: ${calc.missing.length}</span>`;
 
         return `
           <div class="card crime-card">
