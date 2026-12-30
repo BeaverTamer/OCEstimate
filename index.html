@@ -1109,6 +1109,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       renderViewerBadge();
       loadFromFirebase();
+      loadOcRoleWeights();
       renderAll();
   
 
@@ -1136,8 +1137,47 @@
 
     // Torn's scenario flowchart API replaces the old independent-checkpoint retry approximation.
     const OC_PROBABILITY_API = "https://tornprobability.com:3000/api/CalculateSuccess";
+    const OC_ROLE_WEIGHTS_API = "https://tornprobability.com:3000/api/GetRoleWeights";
+    const OC_ROLE_WEIGHTS_CACHE_KEY = "razers_oc_role_weights_v1";
+    let ocRoleWeights = {};
     const OC_PROBABILITY_CACHE = new Map();
     const OC_PROBABILITY_PENDING = new Map();
+
+    function normalizeOcKey(value) {
+      return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+    function getRoleWeight(crimeName, position) {
+      const roles = ocRoleWeights[normalizeOcKey(crimeName)] || {};
+      const value = roles[normalizeOcKey(position)];
+      return typeof value === "number" && Number.isFinite(value) ? value : null;
+    }
+    async function loadOcRoleWeights() {
+      try {
+        const cached = JSON.parse(localStorage.getItem(OC_ROLE_WEIGHTS_CACHE_KEY) || "null");
+        if (cached && cached.savedAt && Date.now() - cached.savedAt < 12 * 60 * 60 * 1000 && cached.data) {
+          ocRoleWeights = cached.data;
+          renderAll();
+          return;
+        }
+      } catch (e) {}
+      try {
+        const response = await fetch(OC_ROLE_WEIGHTS_API);
+        if (!response.ok) throw new Error("Role weight API HTTP " + response.status);
+        const data = await response.json();
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Role weight API returned an invalid map.");
+        const normalized = {};
+        Object.entries(data).forEach(([crime, roles]) => {
+          normalized[normalizeOcKey(crime)] = {};
+          Object.entries(roles || {}).forEach(([role, weight]) => {
+            const value = Number(weight);
+            if (Number.isFinite(value)) normalized[normalizeOcKey(crime)][normalizeOcKey(role)] = value;
+          });
+        });
+        ocRoleWeights = normalized;
+        localStorage.setItem(OC_ROLE_WEIGHTS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data: normalized }));
+        renderAll();
+      } catch (error) { console.warn("OC role weights unavailable:", error); }
+    }
 
     async function calculateScenarioProbability(crime, parameters) {
       const key = String(crime || "").trim().toLowerCase() + "|" + parameters.map(v => Number(v).toFixed(3)).join(",");
@@ -1603,6 +1643,8 @@
         let filledCount = 0;
         const rows = slots.map(s => {
           const uid = s.user?.id;
+          const roleWeight = getRoleWeight(c.name, s.position);
+          const weightTag = roleWeight === null ? '' : ` <span class="run-tag" title="Relative impact weight for this scenario position">Weight ${roleWeight.toFixed(1)}</span>`;
           if (uid) filledCount++;
           const m = uid ? db.members[uid] : null;
           const rk = `${c.name} :: ${s.position}`;
@@ -1644,7 +1686,7 @@
             myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span><span>Torn <strong>${tornStr}</strong></span><span>&bull;</span><span>Stats <strong>${statsStr}</strong></span><span>&bull;</span><span>Observed <strong>${empStr}</strong></span></div>`;
           }
 
-          return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
+          return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${weightTag}${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
         }).join('');
 
         const calc = calcTrueCrimeSuccessRate(c, slots);
@@ -1769,12 +1811,13 @@
         .sort((a, b) => (resolveCrimeTier(b.name, b.difficulty) || 0) - (resolveCrimeTier(a.name, a.difficulty) || 0));
 
       const cards = crimes.map(c => {
-        const open = (c.slots || []).filter(s => !s.user?.id);
+        const open = (c.slots || []).filter(s => !s.user?.id).sort((a, b) => (getRoleWeight(c.name, b.position) ?? -1) - (getRoleWeight(c.name, a.position) ?? -1));
         if (!open.length) return '';
         const crimeTier = Number(resolveCrimeTier(c.name, c.difficulty) || 4);
 
         const rows = open.map(s => {
           const rk = `${c.name} :: ${s.position}`;
+          const roleWeight = getRoleWeight(c.name, s.position);
           let pool = avail.filter(uid => !assigned.has(uid));
           if (protectHighCe && crimeTier <= 4) {
             const nonElite = pool.filter(uid => getMemberTierBand(uid, db.members[uid]?.ceRank || 999, total).idealTier < 7);
@@ -1803,7 +1846,7 @@
 
           return `
             <li class="slot-row">
-              <div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${escapeHtml(best.m.name)} <span class="muted">(#${best.m.ceRank})</span></span>${badge}</div>
+              <div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${roleWeight === null ? '' : `<span class="run-tag">Weight ${roleWeight.toFixed(1)}</span> `}${escapeHtml(best.m.name)} <span class="muted">(#${best.m.ceRank})</span></span>${badge}</div>
               <div class="slot-sub"><a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer">Join OC &nearr;</a></div>${historyNote}
             </li>
           `;
