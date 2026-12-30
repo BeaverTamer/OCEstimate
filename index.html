@@ -985,15 +985,50 @@
         const read = await fetch(FIREBASE_ENDPOINT, { headers: { 'X-Firebase-ETag': 'true' } });
         if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
         const etag = read.headers.get('ETag');
+        const remote = await read.json().catch(() => ({}));
         if (!etag) throw new Error('Firebase did not provide an ETag; refusing an unsafe overwrite.');
+        const payload = getSharedPayload();
+
+        // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
+        payload.members = { ...(remote.members || {}), ...(payload.members || {}) };
+        payload.crimeTiers = { ...(remote.crimeTiers || {}), ...(payload.crimeTiers || {}) };
+        const mergedCprs = { ...(remote.cprHistory || {}) };
+        Object.entries(payload.cprHistory || {}).forEach(([uid, roles]) => {
+          mergedCprs[uid] = { ...(mergedCprs[uid] || {}) };
+          Object.entries(roles || {}).forEach(([role, entry]) => {
+            const old = mergedCprs[uid][role];
+            if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) mergedCprs[uid][role] = entry;
+          });
+        });
+        payload.cprHistory = mergedCprs;
+        const mergedRuns = { ...(remote.roleRunCounts || {}) };
+        Object.entries(payload.roleRunCounts || {}).forEach(([uid, roles]) => {
+          mergedRuns[uid] = { ...(mergedRuns[uid] || {}) };
+          Object.entries(roles || {}).forEach(([role, count]) => {
+            mergedRuns[uid][role] = Math.max(Number(mergedRuns[uid][role] || 0), Number(count || 0));
+          });
+        });
+        payload.roleRunCounts = mergedRuns;
+        const mergedJoined = { ...(remote.lastJoinedOc || {}) };
+        Object.entries(payload.lastJoinedOc || {}).forEach(([uid, value]) => {
+          const old = mergedJoined[uid];
+          const newTs = typeof value === 'object' ? Number(value.ts || 0) : Number(value || 0);
+          const oldTs = typeof old === 'object' ? Number(old.ts || 0) : Number(old || 0);
+          if (newTs >= oldTs) mergedJoined[uid] = value;
+        });
+        payload.lastJoinedOc = mergedJoined;
+        payload.processedCrimeIds = Array.from(new Set([...(remote.processedCrimeIds || []), ...(payload.processedCrimeIds || [])])).slice(-MAX_PROCESSED_IDS);
+        if (!payload.ceOrder || !payload.ceOrder.length) payload.ceOrder = remote.ceOrder || [];
+        if (!payload.activeCrimes || !payload.activeCrimes.length) payload.activeCrimes = remote.activeCrimes || [];
+
         const res = await fetch(FIREBASE_ENDPOINT, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'If-Match': etag },
-          body: JSON.stringify(getSharedPayload())
+          body: JSON.stringify(payload)
         });
-        if (res.status === 412) throw new Error('Another session changed the board. Reload the shared board before saving again.');
+        if (res.status === 412) throw new Error('Another session changed the board during save. Reload the shared board before trying again.');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        notify(`Saved board "${BOARD_ID}" safely to Firebase.`);
+        notify(`Saved board "${BOARD_ID}" with shared-history merge protection.`);
       } catch (e) {
         notify(`Firebase save paused: ${e.message}`, true);
       }
