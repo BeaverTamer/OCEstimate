@@ -861,7 +861,7 @@
           syncedAt,
           source: sourceName
         };
-        if (!prev || prev.cpr !== rounded || prev.source !== sourceName) {
+        if (!prev || prev.cpr !== rounded || prev.source !== sourceName || Number(prev.syncedAt || 0) < syncedAt) {
           updatedCount++;
         }
         touchedMembers.add(uid);
@@ -2309,10 +2309,10 @@
 
         const skillSnapshot = m.crimeSkillSnapshot;
         const skillAge = skillSnapshot?.capturedAt
-          ? \`<div class="muted" style="font-size:10px;">Crime skills checked ${formatElapsedSince(skillSnapshot.capturedAt)}</div>\`
+          ? `<div class="muted" style="font-size:10px;">Crime skills checked ${formatElapsedSince(skillSnapshot.capturedAt)}</div>`
           : '<div class="muted" style="font-size:10px;">Crime skills not scanned</div>';
 
-        return \`
+        return `
           <tr>
             <td><span class="rank-pill">#${ceNum}</span></td>
             <td><strong>${escapeHtml(m.name)}</strong>${skillAge}</td>
