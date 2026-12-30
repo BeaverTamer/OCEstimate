@@ -513,13 +513,7 @@
       <div class="section-bar">
         <h2>Active &amp; Planning Scenarios</h2>
         <div class="btn-row">
-          <label class="muted" style="font-size:13px;">Retries:</label>
-          <select id="retrySelect" onchange="renderAll()">
-            <option value="0">0 Retries</option>
-            <option value="1">1 Retry</option>
-            <option value="2" selected>2 Retries</option>
-            <option value="3">3 Retries</option>
-          </select>
+          <span class="muted" style="font-size:12px;">Success odds use the actual scenario flowchart, not a generic retry formula.</span>
         </div>
       </div>
       <div id="crimesGrid" class="crimes-grid">
@@ -987,15 +981,20 @@
 
     async function pushToFirebaseBackground() {
       try {
+        const read = await fetch(FIREBASE_ENDPOINT, { headers: { 'X-Firebase-ETag': 'true' } });
+        if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
+        const etag = read.headers.get('ETag');
+        if (!etag) throw new Error('Firebase did not provide an ETag; refusing an unsafe overwrite.');
         const res = await fetch(FIREBASE_ENDPOINT, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'If-Match': etag },
           body: JSON.stringify(getSharedPayload())
         });
+        if (res.status === 412) throw new Error('Another session changed the board. Reload the shared board before saving again.');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        notify(`Saved board "${BOARD_ID}" to Firebase (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).`);
+        notify(`Saved board "${BOARD_ID}" safely to Firebase.`);
       } catch (e) {
-        notify(`Background Firebase save failed: ${e.message}`, true);
+        notify(`Firebase save paused: ${e.message}`, true);
       }
     }
 
@@ -1550,7 +1549,6 @@
     }
 
     function renderAll() {
-      const retries = Number(document.getElementById('retrySelect').value || 2);
       document.getElementById('kpiCrimes').textContent = db.activeCrimes.length;
       document.getElementById('kpiMembers').textContent = db.ceOrder.length;
       let logs = 0;
@@ -1576,7 +1574,6 @@
 
     function renderCrimes() {
       const grid = document.getElementById('crimesGrid');
-      const retries = Number(document.getElementById('retrySelect').value || 2);
       if (!db.activeCrimes.length) {
         grid.innerHTML = '<p class="muted">No active or planning OCs found.</p>';
         return;
