@@ -1429,6 +1429,41 @@
       return { parameters, missing };
     }
 
+    function getProjectedCrimeCheckpointParameters(crime, selectedCprs) {
+      const parameters = [], missing = [];
+      getOrderedCrimeSlots(crime.slots || []).forEach(slot => {
+        const position = getSlotDisplayPosition(slot, crime.slots || []);
+        const uid = slot.user?.id;
+        let cpr = null;
+        if (uid) {
+          cpr = typeof slot.checkpoint_pass_rate === 'number' && slot.checkpoint_pass_rate > 0 ? slot.checkpoint_pass_rate : null;
+          if (cpr === null) {
+            const entry = db.cprHistory?.[uid]?.[crime.name + ' :: ' + position];
+            if (entry && typeof entry.cpr === 'number' && entry.cpr > 0 && entry.source !== 'empirical') cpr = entry.cpr;
+          }
+        } else if (selectedCprs && selectedCprs.has(slot)) {
+          cpr = selectedCprs.get(slot);
+        }
+        if (cpr === null) missing.push(position);
+        else parameters.push(Math.max(0, Math.min(100, cpr)));
+      });
+      return { parameters, missing };
+    }
+
+    function calcProjectedCrimeSuccessRate(crime, selectedCprs) {
+      const data = getProjectedCrimeCheckpointParameters(crime, selectedCprs);
+      if (data.missing.length || !data.parameters.length || data.parameters.length !== (crime.slots || []).length) return { pending: false, missing: data.missing };
+      const key = String(crime.name).trim().toLowerCase() + '|' + data.parameters.map(v => Number(v).toFixed(3)).join(',');
+      if (OC_PROBABILITY_CACHE.has(key)) return OC_PROBABILITY_CACHE.get(key);
+      if (!OC_PROBABILITY_PENDING.has(key)) {
+        calculateScenarioProbability(crime.name, data.parameters).then(() => renderAll()).catch(error => {
+          OC_PROBABILITY_CACHE.set(key, { error: error.message, basis: 'Torn scenario flowchart API' });
+          renderAll();
+        });
+      }
+      return { pending: true, basis: 'Calculating recommended lineup…' };
+    }
+
     function calcTrueCrimeSuccessRate(crime, slots) {
       const data = getCrimeCheckpointParameters(crime, slots);
       if (data.missing.length || !slots || !slots.length || data.parameters.length !== slots.length) return { pending: false, missing: data.missing };
@@ -2009,6 +2044,7 @@
         if (!open.length) return '';
         const crimeTier = Number(resolveCrimeTier(c.name, c.difficulty) || 4);
 
+        const selectedCprs = new Map();
         const rows = open.map(s => {
           const rolePosition = getSlotDisplayPosition(s, c.slots);
           const rk = `${c.name} :: ${rolePosition}`;
@@ -2035,6 +2071,7 @@
 
           const best = eligible[0];
           assigned.add(best.uid);
+          selectedCprs.set(s, best.info.val);
           const tag = best.info.rawSource === 'tornstats' ? 'Stats' : 'Exact';
           const badge = `<span class="badge ${getBadge(best.info.val)}">${tag} ${best.info.val}%</span>`;
           const historyNote = best.roleRuns ? `<div class="slot-sub muted">${best.roleRuns} prior run(s) in this exact position (tie-break confidence only)</div>` : '';
@@ -2046,8 +2083,13 @@
             </li>
           `;
         }).join('');
+        const projection = calcProjectedCrimeSuccessRate(c, selectedCprs);
+        let projectionBadge = '<span class="badge warn" title="At least one open seat has no exact candidate CPR">Projection incomplete</span>';
+        if (projection?.pending) projectionBadge = '<span class="badge info">Calculating projection…</span>';
+        else if (typeof projection?.rate === 'number') projectionBadge = `<span class="badge ${getBadge(projection.rate)}" title="Based on the recommended seat assignments and exact CPRs">Projected success: ${projection.rate.toFixed(2)}%</span>`;
+        else if (projection?.error) projectionBadge = `<span class="badge bad" title="${escapeHtml(projection.error)}">Projection unavailable</span>`;
 
-        return `<div class="card crime-card"><div class="crime-top"><div><div class="crime-name">${escapeHtml(c.name)}</div><div class="crime-meta">Tier ${crimeTier} &bull; ${open.length} Open</div></div><span class="badge info">T${crimeTier}</span></div><ul class="slot-list">${rows}</ul></div>`;
+        return `<div class="card crime-card"><div class="crime-top"><div><div class="crime-name">${escapeHtml(c.name)}</div><div class="crime-meta">Tier ${crimeTier} &bull; ${open.length} Open</div></div><div class="btn-row"><span class="badge info">T${crimeTier}</span>${projectionBadge}</div></div><ul class="slot-list">${rows}</ul></div>`;
       }).filter(Boolean).join('');
 
       grid.innerHTML = cards || '<p class="muted">No open slots need filling right now.</p>';
