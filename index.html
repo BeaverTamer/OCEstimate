@@ -990,7 +990,11 @@
         const payload = getSharedPayload();
 
         // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
-        payload.members = { ...(remote.members || {}), ...(payload.members || {}) };
+        const mergedMembers = { ...(remote.members || {}) };
+        Object.entries(payload.members || {}).forEach(([uid, member]) => {
+          mergedMembers[uid] = { ...(mergedMembers[uid] || {}), ...(member || {}) };
+        });
+        payload.members = mergedMembers;
         payload.crimeTiers = { ...(remote.crimeTiers || {}), ...(payload.crimeTiers || {}) };
         const mergedCprs = { ...(remote.cprHistory || {}) };
         Object.entries(payload.cprHistory || {}).forEach(([uid, roles]) => {
@@ -1596,7 +1600,7 @@
         renderAll();
         scheduleFirebaseSave();
         if (!opts.background) {
-          notify(`Authenticated as ${uname} (ID ${uid}) — showing your rates & weighted estimates automatically (${imported} direct CPRs from API).`);
+          notify(`Authenticated as ${uname} (ID ${uid}) — imported ${imported} exact CPR entries from Torn.`);
         }
       } catch (e) {
         notify(`Import error: ${e.message}`, true);
