@@ -991,9 +991,10 @@
         const read = await fetch(FIREBASE_ENDPOINT, { headers: { 'X-Firebase-ETag': 'true' } });
         if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
         const etag = read.headers.get('ETag');
-        const remote = await read.json().catch(() => ({}));
+        const remoteValue = await read.json().catch(() => ({}));
+        const remote = remoteValue && typeof remoteValue === 'object' ? remoteValue : {};
         if (!etag) throw new Error('Firebase did not provide an ETag; refusing an unsafe overwrite.');
-        const payload = getSharedPayload();
+        const payload = { ...remote, ...getSharedPayload() };
 
         // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
         const mergedMembers = { ...(remote.members || {}) };
