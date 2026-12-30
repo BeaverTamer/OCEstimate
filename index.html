@@ -1395,25 +1395,7 @@
           const stLower = String(c.status || '').toLowerCase();
           const isSuccess = ['completed', 'success', 'succeeded', 'passed'].includes(stLower) || (c.success === true);
           const isFail = ['failed', 'fail', 'critical fail', 'aborted'].includes(stLower) || (c.success === false);
-          if (isNew && (isSuccess || isFail)) {
-            (c.slots || []).forEach(s => {
-              if (!s.position) return;
-              const rk = `${c.name} :: ${s.position}`;
-              if (!db.crimeOutcomes[rk]) db.crimeOutcomes[rk] = { pass: 0, fail: 0, total: 0 };
-              db.crimeOutcomes[rk].total += 1;
-              if (isSuccess) db.crimeOutcomes[rk].pass += 1;
-              else db.crimeOutcomes[rk].fail += 1;
-
-              const uid = s.user?.id;
-              if (uid) {
-                if (!db.userRoleOutcomes[uid]) db.userRoleOutcomes[uid] = {};
-                if (!db.userRoleOutcomes[uid][rk]) db.userRoleOutcomes[uid][rk] = { pass: 0, fail: 0, total: 0 };
-                db.userRoleOutcomes[uid][rk].total += 1;
-                if (isSuccess) db.userRoleOutcomes[uid][rk].pass += 1;
-                else db.userRoleOutcomes[uid][rk].fail += 1;
-              }
-            });
-          }
+          // Overall OC success/failure is not an individual checkpoint result; do not train CPR from it.
         });
         db.processedCrimeIds = Array.from(processedSet);
 
