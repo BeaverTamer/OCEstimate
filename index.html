@@ -1112,7 +1112,13 @@
           mergedCprs[uid] = { ...(mergedCprs[uid] || {}) };
           Object.entries(roles || {}).forEach(([role, entry]) => {
             const old = mergedCprs[uid][role];
-            if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) mergedCprs[uid][role] = entry;
+            const directSources = ['completed', 'personal', 'active'];
+            const incomingIsDirect = directSources.includes(entry?.source);
+            const oldIsDirect = directSources.includes(old?.source);
+            if (!old || (incomingIsDirect && !oldIsDirect) ||
+                (incomingIsDirect === oldIsDirect && Number(entry.updated || 0) >= Number(old.updated || 0))) {
+              mergedCprs[uid][role] = entry;
+            }
           });
         });
         payload.cprHistory = mergedCprs;
