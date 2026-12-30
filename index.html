@@ -1648,7 +1648,7 @@
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const existing = db.cprHistory[uid][rk];
               if (!existing || crimeTs >= (existing.updated || 0)) {
-                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: crimeTs, source: 'completed' };
+                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: crimeTs, observedAt: crimeTs, syncedAt: Date.now(), source: 'completed' };
               }
             }
           });
@@ -1893,11 +1893,16 @@
                 const rk = `${c.name} :: ${rolePosition}`;
                 const prev = db.cprHistory[uid][rk];
                 if (!prev || prev.source === 'personal' || isViewerSlot || srcTag === 'completed') {
+                  const observedAt = srcTag === 'completed'
+                    ? ((c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : null)
+                    : Date.now();
                   db.cprHistory[uid][rk] = {
                     cpr,
                     crime: c.name,
                     difficulty: c.difficulty,
-                    updated: Date.now(),
+                    updated: observedAt || Date.now(),
+                    observedAt,
+                    syncedAt: Date.now(),
                     source: 'personal'
                   };
                   imported++;
