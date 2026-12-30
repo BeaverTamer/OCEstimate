@@ -1815,7 +1815,6 @@
       }
       grid.innerHTML = db.activeCrimes.map(c => {
         const slots = c.slots || [];
-        const probs = [];
         const tierVal = resolveCrimeTier(c.name, c.difficulty) ?? '?';
         let filledCount = 0;
         const rows = slots.map(s => {
@@ -1834,9 +1833,6 @@
           // Only show viewer's own fetched rate on OPEN seats (!uid) — never on seats taken by someone else
           const myRates = (!uid && viewerUser && viewerUser.id) ? getUserRoleRates(viewerUser.id, c.name, rolePosition) : null;
 
-          if (uid && typeof rawCpr === 'number') {
-            probs.push(rawCpr / 100);
-          }
 
           const rightControls = [];
           if (!uid) {
@@ -1855,13 +1851,11 @@
             rightControls.push(`<span class="badge warn">Slotted</span>`);
           }
 
-          const empSlot = null;
           let myRateSub = '';
           if (!uid && myRates) {
             const tornStr = myRates.tornInfo ? `${myRates.tornInfo.val}%` : '&mdash;';
             const statsStr = myRates.tsInfo ? `${myRates.tsInfo.val}%` : '&mdash;';
-            const empStr = empSlot ? `${empSlot.rate}% (${empSlot.total}x)` : '&mdash;';
-            myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span><span>Torn <strong>${tornStr}</strong></span><span>&bull;</span><span>Stats <strong>${statsStr}</strong></span><span>&bull;</span><span>Observed <strong>${empStr}</strong></span></div>`;
+            myRateSub = `<div class="slot-sub"><span class="slot-role" style="color:#34d399;">${escapeHtml(viewerUser.name)}:</span><span>Torn <strong>${tornStr}</strong></span><span>&bull;</span><span>Stats <strong>${statsStr}</strong></span></div>`;
           }
 
           return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(rolePosition)}</span>${weightTag}${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
