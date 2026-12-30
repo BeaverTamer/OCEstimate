@@ -1975,7 +1975,13 @@
             if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
             Object.entries(roles || {}).forEach(([role, entry]) => {
               const old = db.cprHistory[uid][role];
-              if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) db.cprHistory[uid][role] = entry;
+              const directSources = ['completed', 'personal', 'active'];
+              const incomingIsDirect = directSources.includes(entry?.source);
+              const oldIsDirect = directSources.includes(old?.source);
+              if (!old || (incomingIsDirect && !oldIsDirect) ||
+                  (incomingIsDirect === oldIsDirect && Number(entry.updated || 0) >= Number(old.updated || 0))) {
+                db.cprHistory[uid][role] = entry;
+              }
             });
           });
           Object.entries(data.roleRunCounts || {}).forEach(([uid, roles]) => {
