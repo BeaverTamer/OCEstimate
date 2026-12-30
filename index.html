@@ -1647,7 +1647,7 @@
             if (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const existing = db.cprHistory[uid][rk];
-              if (!existing || crimeTs >= (existing.updated || 0)) {
+              if (!existing || existing.source === 'tornstats' || crimeTs >= (existing.observedAt || existing.updated || 0)) {
                 db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: crimeTs, observedAt: crimeTs, syncedAt: Date.now(), source: 'completed' };
               }
             }
