@@ -838,9 +838,14 @@
       const endpointsHit = [];
       const errors = [];
 
-      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats') => {
+      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats', observedAt = null) => {
         const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
+        const existingForRole = db.cprHistory?.[uid]?.[`${matchCanonicalCrimeName(rawCrime)} :: ${matchCanonicalRoleName(matchCanonicalCrimeName(rawCrime), rawRole)}`];
+        const directSources = ['completed', 'personal', 'active'];
+        if (sourceName === 'tornstats' && existingForRole && directSources.includes(existingForRole.source)) return;
+        if (sourceName === 'completed' && existingForRole && directSources.includes(existingForRole.source) &&
+            Number(existingForRole.observedAt || existingForRole.updated || 0) > Number(observedAt || 0)) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
         const roleName = matchCanonicalRoleName(crimeName, rawRole);
         if (!crimeName || !roleName) return;
@@ -849,14 +854,17 @@
         const rk = `${crimeName} :: ${roleName}`;
         const prev = db.cprHistory[uid][rk];
         const rounded = Math.round(rateVal);
+        const syncedAt = Date.now();
         db.cprHistory[uid][rk] = {
           cpr: rounded,
           crime: crimeName,
           difficulty: tier,
-          updated: Date.now(),
+          updated: observedAt || syncedAt,
+          observedAt: Number.isFinite(Number(observedAt)) && Number(observedAt) > 0 ? Number(observedAt) : null,
+          syncedAt,
           source: sourceName
         };
-        if (!prev || prev.cpr !== rounded || prev.source !== sourceName) {
+        if (!prev || prev.cpr !== rounded || prev.source !== sourceName || Number(prev.syncedAt || 0) < syncedAt) {
           updatedCount++;
         }
         touchedMembers.add(uid);
@@ -944,7 +952,7 @@
                       const rk = `${c.name} :: ${rolePosition}`;
                       const prev = db.cprHistory[uid]?.[rk];
                       if (!prev || srcTag === 'active' || crimeTs >= (prev.updated || 0)) {
-                        recordRate(uid, c.name, rolePosition, rate, srcTag);
+                        recordRate(uid, c.name, rolePosition, rate, srcTag, srcTag === 'completed' ? crimeTs : Date.now());
                       }
                     }
                   });
@@ -1079,7 +1087,26 @@
         // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
         const mergedMembers = { ...(remote.members || {}) };
         Object.entries(payload.members || {}).forEach(([uid, member]) => {
-          mergedMembers[uid] = { ...(mergedMembers[uid] || {}), ...(member || {}) };
+          const prior = mergedMembers[uid] || {};
+          const incoming = member || {};
+          const merged = { ...prior, ...incoming };
+          const priorSnapshots = Array.isArray(prior.crimeSkillSnapshots) ? prior.crimeSkillSnapshots : [];
+          const incomingSnapshots = Array.isArray(incoming.crimeSkillSnapshots) ? incoming.crimeSkillSnapshots : [];
+          const snapshotsByTime = new Map();
+          [...priorSnapshots, ...incomingSnapshots].forEach(snapshot => {
+            const capturedAt = Number(snapshot?.capturedAt || 0);
+            if (capturedAt > 0) snapshotsByTime.set(capturedAt, snapshot);
+          });
+          merged.crimeSkillSnapshots = [...snapshotsByTime.values()]
+            .sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8);
+          const priorCurrent = prior.crimeSkillSnapshot || null;
+          const incomingCurrent = incoming.crimeSkillSnapshot || null;
+          if (priorCurrent && (!incomingCurrent || Number(priorCurrent.capturedAt || 0) > Number(incomingCurrent.capturedAt || 0))) {
+            merged.crimeSkillSnapshot = priorCurrent;
+            merged.crimeCats = prior.crimeCats;
+            merged.totalSkill = prior.totalSkill;
+          }
+          mergedMembers[uid] = merged;
         });
         payload.members = mergedMembers;
         payload.crimeTiers = { ...(remote.crimeTiers || {}), ...(payload.crimeTiers || {}) };
@@ -1088,7 +1115,13 @@
           mergedCprs[uid] = { ...(mergedCprs[uid] || {}) };
           Object.entries(roles || {}).forEach(([role, entry]) => {
             const old = mergedCprs[uid][role];
-            if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) mergedCprs[uid][role] = entry;
+            const directSources = ['completed', 'personal', 'active'];
+            const incomingIsDirect = directSources.includes(entry?.source);
+            const oldIsDirect = directSources.includes(old?.source);
+            if (!old || (incomingIsDirect && !oldIsDirect) ||
+                (incomingIsDirect === oldIsDirect && Number(entry.updated || 0) >= Number(old.updated || 0))) {
+              mergedCprs[uid][role] = entry;
+            }
           });
         });
         payload.cprHistory = mergedCprs;
@@ -1119,7 +1152,11 @@
         });
         if (res.status === 401) { signOutMember(); throw new Error('Member session expired. Sign in again.'); }
         if (res.status === 412) throw new Error('Another session changed the board during save. Reload the shared board before trying again.');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const detail = await res.text().catch(() => '');
+          const shortDetail = detail ? `: ${detail.slice(0, 220)}` : '';
+          throw new Error(`HTTP ${res.status}${shortDetail}`);
+        }
         notify(`Saved board "${BOARD_ID}" with shared-history merge protection.`);
       } catch (e) {
         notify(`Firebase save paused: ${e.message}`, true);
@@ -1146,7 +1183,27 @@
           renderAll();
           return notify(`Connected to "${BOARD_ID}" (empty board).`);
         }
-        db.members = remote.members || db.members || {};
+        const localMembers = db.members || {};
+        db.members = { ...(remote.members || {}) };
+        Object.entries(localMembers).forEach(([uid, localMember]) => {
+          const remoteMember = db.members[uid] || {};
+          const localSnapshots = Array.isArray(localMember?.crimeSkillSnapshots) ? localMember.crimeSkillSnapshots : [];
+          const remoteSnapshots = Array.isArray(remoteMember?.crimeSkillSnapshots) ? remoteMember.crimeSkillSnapshots : [];
+          const snapshotsByTime = new Map();
+          [...remoteSnapshots, ...localSnapshots].forEach(snapshot => {
+            const capturedAt = Number(snapshot?.capturedAt || 0);
+            if (capturedAt > 0) snapshotsByTime.set(capturedAt, snapshot);
+          });
+          const merged = { ...localMember, ...remoteMember,
+            crimeSkillSnapshots: [...snapshotsByTime.values()].sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8)
+          };
+          if (localMember?.crimeSkillSnapshot && Number(localMember.crimeSkillSnapshot.capturedAt || 0) > Number(remoteMember?.crimeSkillSnapshot?.capturedAt || 0)) {
+            merged.crimeSkillSnapshot = localMember.crimeSkillSnapshot;
+            merged.crimeCats = localMember.crimeCats;
+            merged.totalSkill = localMember.totalSkill;
+          }
+          db.members[uid] = merged;
+        });
         db.ceOrder = Array.isArray(remote.ceOrder) ? remote.ceOrder : (db.ceOrder || []);
         db.cprHistory = remote.cprHistory || db.cprHistory || {};
         purgeZeroCprs(db);
@@ -1521,7 +1578,15 @@
       // Overall OC outcomes do not identify which member passed an individual checkpoint.
       if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0 && exactEntry.cpr <= 100 && exactEntry.source !== 'empirical') {
         const srcTag = exactEntry.source === 'tornstats' ? 'Stats' : (exactEntry.source === 'personal' ? 'Torn' : (exactEntry.source === 'active' ? 'Live slot' : 'Historical Torn'));
-        return { val: exactEntry.cpr, trueRate: exactEntry.cpr, runs, source: srcTag, rawSource: exactEntry.source || '' };
+        return {
+          val: exactEntry.cpr,
+          trueRate: exactEntry.cpr,
+          runs,
+          source: srcTag,
+          rawSource: exactEntry.source || '',
+          observedAt: Number(exactEntry.observedAt || 0) || null,
+          syncedAt: Number(exactEntry.syncedAt || exactEntry.updated || 0) || null
+        };
       }
       return null;
     }
@@ -1591,8 +1656,8 @@
             if (typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const existing = db.cprHistory[uid][rk];
-              if (!existing || crimeTs >= (existing.updated || 0)) {
-                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: crimeTs, source: 'completed' };
+              if (!existing || existing.source === 'tornstats' || crimeTs >= (existing.observedAt || existing.updated || 0)) {
+                db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: crimeTs, observedAt: crimeTs, syncedAt: Date.now(), source: 'completed' };
               }
             }
           });
@@ -1616,7 +1681,8 @@
             if (uid && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${rolePosition}`;
-              db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: Date.now(), source: 'active' };
+              const observedAt = Date.now();
+              db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: observedAt, observedAt, syncedAt: observedAt, source: 'active' };
             }
           });
         });
@@ -1695,8 +1761,27 @@
           const res = await fetchSkillScanMember(uid, key);
           if (res.personalstats?.crimes && db.members[uid]) {
             const cObj = res.personalstats.crimes;
-            db.members[uid].crimeCats = cObj;
-            db.members[uid].totalSkill = Object.values(cObj).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
+            const crimeSkills = Object.fromEntries(Object.entries(cObj).filter(([, value]) =>
+              typeof value === 'number' && Number.isFinite(value) && value >= 0
+            ));
+            if (Object.keys(crimeSkills).length) {
+              const capturedAt = Date.now();
+              const member = db.members[uid];
+              member.crimeCats = crimeSkills;
+              member.totalSkill = Object.values(crimeSkills).reduce((sum, value) => sum + value, 0);
+              member.crimeSkillSnapshot = {
+                capturedAt,
+                source: 'torn-api-v2-personalstats-crimes',
+                fields: Object.keys(crimeSkills).length
+              };
+              const snapshots = Array.isArray(member.crimeSkillSnapshots) ? member.crimeSkillSnapshots : [];
+              if (!snapshots.some(snapshot => Number(snapshot?.capturedAt) === capturedAt)) {
+                snapshots.push({ capturedAt, skills: crimeSkills });
+              }
+              member.crimeSkillSnapshots = snapshots
+                .filter(snapshot => Number(snapshot?.capturedAt) > 0 && snapshot.skills && typeof snapshot.skills === 'object')
+                .sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8);
+            }
           }
           completed++;
           const nextUid = db.ceOrder[index + 1] || null;
@@ -1816,12 +1901,20 @@
                 if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
                 const rk = `${c.name} :: ${rolePosition}`;
                 const prev = db.cprHistory[uid][rk];
-                if (!prev || prev.source === 'personal' || isViewerSlot || srcTag === 'completed') {
+                const crimeObservedAt = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : 0;
+                if (!prev ||
+                    (srcTag !== 'completed' && (prev.source === 'personal' || isViewerSlot)) ||
+                    (srcTag === 'completed' && (prev?.source === 'tornstats' || crimeObservedAt >= Number(prev.observedAt || prev.updated || 0)))) {
+                  const observedAt = srcTag === 'completed'
+                    ? ((c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : null)
+                    : Date.now();
                   db.cprHistory[uid][rk] = {
                     cpr,
                     crime: c.name,
                     difficulty: c.difficulty,
-                    updated: Date.now(),
+                    updated: observedAt || Date.now(),
+                    observedAt,
+                    syncedAt: Date.now(),
                     source: 'personal'
                   };
                   imported++;
@@ -1888,7 +1981,13 @@
             if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
             Object.entries(roles || {}).forEach(([role, entry]) => {
               const old = db.cprHistory[uid][role];
-              if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) db.cprHistory[uid][role] = entry;
+              const directSources = ['completed', 'personal', 'active'];
+              const incomingIsDirect = directSources.includes(entry?.source);
+              const oldIsDirect = directSources.includes(old?.source);
+              if (!old || (incomingIsDirect && !oldIsDirect) ||
+                  (incomingIsDirect === oldIsDirect && Number(entry.updated || 0) >= Number(old.updated || 0))) {
+                db.cprHistory[uid][role] = entry;
+              }
             });
           });
           Object.entries(data.roleRunCounts || {}).forEach(([uid, roles]) => {
@@ -1997,11 +2096,16 @@
 
     function quickOptionHtml(option) {
       const weight = option.weight === null ? '' : ` <span class="run-tag">Impact ${option.weight.toFixed(1)}</span>`;
-      const source = option.info.rawSource === 'tornstats' ? 'Stats' : 'Exact CPR';
+      const source = option.info.rawSource === 'tornstats' ? 'TornStats' : 'Torn';
+      const rateTime = option.info.observedAt
+        ? `Observed ${formatElapsedSince(option.info.observedAt)}`
+        : option.info.rawSource === 'tornstats' && option.info.syncedAt
+          ? `Synced ${formatElapsedSince(option.info.syncedAt)} · observation date unavailable`
+          : '';
       return `<li>
         <div class="quick-main">
           <div class="quick-title">${escapeHtml(option.crime.name)} <span class="muted">· ${escapeHtml(option.position)}</span></div>
-          <div class="quick-sub">${source}: <strong>${option.info.val}%</strong>${weight}</div>
+          <div class="quick-sub">${source}: <strong>${option.info.val}%</strong>${weight}${rateTime ? ` <span class="muted">· ${rateTime}</span>` : ''}</div>
         </div>
         <a class="join-btn" href="${tornCrimeUrl(option.crime)}" target="_blank" rel="noopener noreferrer">Join &nearr;</a>
       </li>`;
@@ -2050,7 +2154,12 @@
       roles.innerHTML = topByRole.length
         ? `<ul class="quick-list">${topByRole.map(row => {
             if (!row.best) return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">No member has an exact CPR recorded</div></div><span class="badge warn">Needs data</span></li>`;
-            return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">Best: <strong>${escapeHtml(row.best.member.name)}</strong> · ${row.best.info.val}% CPR · ${row.best.runs} prior runs</div></div><a class="join-btn" href="${tornCrimeUrl(row.crime)}" target="_blank" rel="noopener noreferrer">Open OC &nearr;</a></li>`;
+            const rateTime = row.best.info.observedAt
+              ? `Observed ${formatElapsedSince(row.best.info.observedAt)}`
+              : row.best.info.rawSource === 'tornstats' && row.best.info.syncedAt
+                ? `TornStats synced ${formatElapsedSince(row.best.info.syncedAt)} (observation date unavailable)`
+                : '';
+            return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">Best: <strong>${escapeHtml(row.best.member.name)}</strong> · ${row.best.info.val}% CPR · ${row.best.runs} prior runs${rateTime ? ` · ${rateTime}` : ''}</div></div><a class="join-btn" href="${tornCrimeUrl(row.crime)}" target="_blank" rel="noopener noreferrer">Open OC &nearr;</a></li>`;
           }).join('')}</ul>`
         : '<p class="muted">No open roles right now.</p>';
 
@@ -2193,23 +2302,38 @@
           const hist = Object.entries(db.cprHistory[uid] || {});
           cprCell = hist.length ? hist.map(([rk, d]) => {
             const tag = d.source === 'tornstats' ? 'Stats' : 'Torn';
-            return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${tag} ${d.cpr}%</strong></span>`;
+            const when = d.observedAt
+              ? `Observed ${formatElapsedSince(d.observedAt)}`
+              : d.source === 'tornstats' && (d.syncedAt || d.updated)
+                ? `Synced ${formatElapsedSince(d.syncedAt || d.updated)}; observation date unavailable`
+                : '';
+            return `<span class="role-chip" title="${escapeHtml(when)}">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${tag} ${d.cpr}%</strong></span>`;
           }).join('') : '<span class="muted">&mdash;</span>';
         } else {
           const info = getMultiFactorCpr(uid, roleFilter);
           if (info && typeof info.val === 'number') {
             const tag = info.rawSource === 'tornstats' ? 'Stats' : 'Torn';
-            cprCell = `<span class="badge ${getBadge(info.val)}">${tag} ${info.val}%</span>`;
+            const when = info.observedAt
+              ? `Observed ${formatElapsedSince(info.observedAt)}`
+              : info.rawSource === 'tornstats' && info.syncedAt
+                ? `TornStats synced ${formatElapsedSince(info.syncedAt)}; observation date unavailable`
+                : 'Torn-reported CPR';
+            cprCell = `<span class="badge ${getBadge(info.val)}" title="${escapeHtml(when)}">${tag} ${info.val}%</span>`;
           } else {
             cprCell = '<span class="muted">&mdash;</span>';
           }
         }
 
 
+        const skillSnapshot = m.crimeSkillSnapshot;
+        const skillAge = skillSnapshot?.capturedAt
+          ? `<div class="muted" style="font-size:10px;">Crime skills checked ${formatElapsedSince(skillSnapshot.capturedAt)}</div>`
+          : '<div class="muted" style="font-size:10px;">Crime skills not scanned</div>';
+
         return `
           <tr>
             <td><span class="rank-pill">#${ceNum}</span></td>
-            <td><strong>${escapeHtml(m.name)}</strong></td>
+            <td><strong>${escapeHtml(m.name)}</strong>${skillAge}</td>
             <td>${formatElapsedSince(joinedTs)}${joinedSub}</td>
             <td><span class="badge ${band.empirical ? 'good' : 'info'}">${escapeHtml(band.label)}</span></td>
             <td>${runs}</td>
