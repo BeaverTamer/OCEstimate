@@ -702,18 +702,18 @@
     }
 
     function normalizeRoleName(str) {
-      return String(str || '').trim().replace(/\\s+/g, ' ');
+      return String(str || '').trim().replace(/\s+/g, ' ');
     }
 
     function getSlotBasePosition(slot) {
       let raw = normalizeRoleName(slot?.position_info?.label || slot?.label || slot?.position || slot?.name || 'Unknown');
-      const suffix = raw.match(/^(.*?)\\s*#\\s*(\\d+)$/);
+      const suffix = raw.match(/^(.*?)\s*#\s*(\d+)$/);
       return { base: normalizeRoleName(suffix ? suffix[1] : raw), suffixNumber: suffix ? Number(suffix[2]) : null };
     }
 
     function getSlotPositionOrder(slot, fallbackIndex = 0) {
       const id = String(slot?.position_info?.id || slot?.id || slot?.position_id || '').toUpperCase();
-      const match = id.match(/^P(\\d+)$/);
+      const match = id.match(/^P(\d+)$/);
       return match ? Number(match[1]) : 1000 + fallbackIndex;
     }
 
