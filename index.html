@@ -995,6 +995,7 @@
         if (!memberSessionToken) throw new Error('Sign in with a verified Razer member account before saving the shared board.');
         const authHeaders = { 'Authorization': 'Bearer ' + memberSessionToken };
         const read = await fetch(FIREBASE_ENDPOINT, { headers: { ...authHeaders, 'X-Firebase-ETag': 'true' } });
+        if (read.status === 401) { signOutMember(); throw new Error('Member session expired. Sign in again.'); }
         if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
         const etag = read.headers.get('ETag');
         const remoteValue = await read.json().catch(() => ({}));
@@ -1043,6 +1044,7 @@
           headers: { ...authHeaders, 'Content-Type': 'application/json', 'If-Match': etag },
           body: JSON.stringify(payload)
         });
+        if (res.status === 401) { signOutMember(); throw new Error('Member session expired. Sign in again.'); }
         if (res.status === 412) throw new Error('Another session changed the board during save. Reload the shared board before trying again.');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         notify(`Saved board "${BOARD_ID}" with shared-history merge protection.`);
@@ -1059,9 +1061,7 @@
       try {
         const res = await fetch(FIREBASE_ENDPOINT, { headers: { 'Authorization': 'Bearer ' + memberSessionToken } });
         if (res.status === 401) {
-          memberSessionToken = '';
-          sessionStorage.removeItem(MEMBER_SESSION_KEY);
-          updateMemberBadge();
+          signOutMember();
           throw new Error('Member session expired. Sign in again.');
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1138,7 +1138,11 @@
       renderViewerBadge();
       updateMemberBadge();
       if (memberSessionToken) loadFromFirebase();
-      else notify('Sign in with a verified Razer alliance account to load the shared OC board.');
+      else {
+        try { localStorage.removeItem(DB_KEY); } catch (e) {}
+        db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
+        notify('Sign in with a verified Razer alliance account to load the shared OC board.');
+      }
       loadOcRoleWeights();
       renderAll();
   
