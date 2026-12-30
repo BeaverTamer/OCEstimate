@@ -1316,34 +1316,11 @@
       if (!uid || !roleKey) return null;
       const exactEntry = db.cprHistory?.[uid]?.[roleKey];
       const runs = db.roleRunCounts?.[uid]?.[roleKey] || 0;
-      const emp = getEmpiricalRoleRate(uid, roleKey);
-
-      if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0) {
-        const srcTag = exactEntry.source === 'tornstats'
-          ? 'Stats'
-          : (exactEntry.source === 'personal' ? 'Torn' : (exactEntry.source === 'active' ? 'Slot' : 'Log'));
-        const trueRate = emp ? Math.round((exactEntry.cpr * 0.7) + (emp.rate * 0.3)) : exactEntry.cpr;
-        return {
-          val: exactEntry.cpr,
-          trueRate,
-          emp,
-          runs,
-          source: srcTag,
-          rawSource: exactEntry.source || ''
-        };
+      // Overall OC outcomes do not identify which member passed an individual checkpoint.
+      if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0 && exactEntry.cpr <= 100 && exactEntry.source !== 'empirical') {
+        const srcTag = exactEntry.source === 'tornstats' ? 'Stats' : (exactEntry.source === 'personal' ? 'Torn' : (exactEntry.source === 'active' ? 'Live slot' : 'Historical Torn'));
+        return { val: exactEntry.cpr, trueRate: exactEntry.cpr, runs, source: srcTag, rawSource: exactEntry.source || '' };
       }
-
-      if (emp) {
-        return {
-          val: emp.rate,
-          trueRate: emp.rate,
-          emp,
-          runs,
-          source: emp.scope === 'personal' ? 'Emp(You)' : 'Emp(Faction)',
-          rawSource: 'empirical'
-        };
-      }
-
       return null;
     }
 
@@ -1589,13 +1566,7 @@
       sel.innerHTML = '<option value="ALL">All Observed Roles</option>' + Array.from(roles).sort().map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
       if (roles.has(prev)) sel.value = prev;
 
-      const fullOdds = [];
-      db.activeCrimes.forEach(c => {
-        const slots = c.slots || [];
-        const allFilled = slots.length > 0 && slots.every(s => Boolean(s.user?.id));
-        const probs = slots.map(s => s.checkpoint_pass_rate).filter(v => typeof v === 'number' && v > 0).map(v => v / 100);
-        if (allFilled && probs.length === slots.length) fullOdds.push(calcWinOdds(probs, retries) * 100);
-      });
+      const fullOdds = db.activeCrimes.map(c => calcTrueCrimeSuccessRate(c, c.slots || [])).filter(x => typeof x.rate === 'number').map(x => x.rate);
       document.getElementById('kpiWin').textContent = fullOdds.length ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%` : '—';
 
       renderCrimes();
@@ -1649,7 +1620,7 @@
             rightControls.push(`<span class="badge warn">Slotted</span>`);
           }
 
-          const empSlot = getEmpiricalRoleRate(uid || (viewerUser?.id || null), rk);
+          const empSlot = null;
           let myRateSub = '';
           if (!uid && myRates) {
             const tornStr = myRates.tornInfo ? `${myRates.tornInfo.val}%` : '&mdash;';
@@ -1661,11 +1632,14 @@
           return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${label}</span><span class="btn-row" style="gap:5px;">${rightControls.join('')}</span></div>${myRateSub}</li>`;
         }).join('');
 
-        const calc = calcTrueCrimeSuccessRate(c, slots, retries);
+        const calc = calcTrueCrimeSuccessRate(c, slots);
         let headerBadge = `<span class="badge warn">${escapeHtml(c.status || 'Recruiting')} (${filledCount}/${slots.length})</span>`;
-        if (calc) {
-          headerBadge = `<span class="badge ${getBadge(calc.rate)}" title="${escapeHtml(calc.basis)}">True Rate: ${calc.rate}%</span>`;
-        }
+        if (calc?.pending) headerBadge = `<span class="badge info">Calculating…</span>`;
+        else if (typeof calc?.rate === 'number') {
+          const outcomes = Object.entries(calc.outcomes || {}).map(([name, value]) => `${name}: ${value.toFixed(2)}%`).join(' | ');
+          headerBadge = `<span class="badge ${getBadge(calc.rate)}" title="${escapeHtml(calc.basis)}${outcomes ? ' • ' + escapeHtml(outcomes) : ''}">Success: ${calc.rate.toFixed(2)}%</span>`;
+        } else if (calc?.error) headerBadge = `<span class="badge bad" title="${escapeHtml(calc.error)}">Calculation unavailable</span>`;
+        else if (calc?.missing?.length) headerBadge = `<span class="badge warn" title="Missing exact CPR: ${escapeHtml(calc.missing.join(', '))}">Need CPR: ${calc.missing.length} seat(s)</span>`;
 
         return `
           <div class="card crime-card">
@@ -1798,8 +1772,8 @@
             if (!info || typeof info.val !== 'number') return null;
             if (info.val < minCprCutoff) return null;
             const score = mode === 'max_power' ? info.val : (info.val >= targetCpr ? 90 + info.val : 70 + info.val);
-            return { uid, m, band, info, score };
-          }).filter(Boolean).sort((a, b) => b.score - a.score);
+            return { uid, m, band, info, score, roleRuns: db.roleRunCounts?.[uid]?.[rk] || 0 };
+          }).filter(Boolean).sort((a, b) => b.score - a.score || b.roleRuns - a.roleRuns);
 
           if (!eligible.length) {
             return `<li class="slot-row"><div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span><span class="muted">No recorded CPR &ge; ${minCprCutoff}%</span></span><span class="badge bad">Wait</span></div></li>`;
@@ -1807,13 +1781,14 @@
 
           const best = eligible[0];
           assigned.add(best.uid);
-          const tag = best.info.rawSource === 'tornstats' ? 'Stats' : 'Torn';
+          const tag = best.info.rawSource === 'tornstats' ? 'Stats' : 'Exact';
           const badge = `<span class="badge ${getBadge(best.info.val)}">${tag} ${best.info.val}%</span>`;
+          const historyNote = best.roleRuns ? `<div class="slot-sub muted">${best.roleRuns} prior run(s) in this exact position (tie-break confidence only)</div>` : '';
 
           return `
             <li class="slot-row">
               <div class="slot-main"><span><span class="slot-role">${escapeHtml(s.position)}</span>${escapeHtml(best.m.name)} <span class="muted">(#${best.m.ceRank})</span></span>${badge}</div>
-              <div class="slot-sub"><a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer">Join OC &nearr;</a></div>
+              <div class="slot-sub"><a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer">Join OC &nearr;</a></div>${historyNote}
             </li>
           `;
         }).join('');
