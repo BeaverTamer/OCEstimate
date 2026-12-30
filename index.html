@@ -842,7 +842,10 @@
         const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
         const existingForRole = db.cprHistory?.[uid]?.[`${matchCanonicalCrimeName(rawCrime)} :: ${matchCanonicalRoleName(matchCanonicalCrimeName(rawCrime), rawRole)}`];
-        if (sourceName === 'tornstats' && existingForRole && ['completed', 'personal', 'active'].includes(existingForRole.source)) return;
+        const directSources = ['completed', 'personal', 'active'];
+        if (sourceName === 'tornstats' && existingForRole && directSources.includes(existingForRole.source)) return;
+        if (sourceName === 'completed' && existingForRole && directSources.includes(existingForRole.source) &&
+            Number(existingForRole.observedAt || existingForRole.updated || 0) > Number(observedAt || 0)) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
         const roleName = matchCanonicalRoleName(crimeName, rawRole);
         if (!crimeName || !roleName) return;
@@ -1898,7 +1901,9 @@
                 if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
                 const rk = `${c.name} :: ${rolePosition}`;
                 const prev = db.cprHistory[uid][rk];
-                if (!prev || prev.source === 'personal' || isViewerSlot || srcTag === 'completed') {
+                const crimeObservedAt = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : 0;
+                if (!prev || prev.source === 'personal' || isViewerSlot ||
+                    (srcTag === 'completed' && crimeObservedAt >= Number(prev.observedAt || prev.updated || 0))) {
                   const observedAt = srcTag === 'completed'
                     ? ((c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : null)
                     : Date.now();
