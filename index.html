@@ -751,16 +751,18 @@
     function matchCanonicalRoleName(crimeName, rawRole) {
       const cleaned = normalizeRoleName(rawRole);
       if (!cleaned) return '';
-      const lower = cleaned.toLowerCase();
       const activeCrime = (db.activeCrimes || []).find(c => c.name && c.name.toLowerCase() === crimeName.toLowerCase());
       if (activeCrime && Array.isArray(activeCrime.slots)) {
-        const slotMatch = activeCrime.slots.find(s => s.position && s.position.toLowerCase() === lower);
-        if (slotMatch) return slotMatch.position;
+        const wanted = cleaned.toLowerCase();
+        const exact = activeCrime.slots.find(slot => getSlotDisplayPosition(slot, activeCrime.slots).toLowerCase() === wanted);
+        if (exact) return getSlotDisplayPosition(exact, activeCrime.slots);
+        const baseMatches = activeCrime.slots.filter(slot => getSlotBasePosition(slot).base.toLowerCase() === wanted);
+        if (baseMatches.length === 1) return getSlotDisplayPosition(baseMatches[0], activeCrime.slots);
       }
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     }
 
-    function extractNumericRate(val) {
+        function extractNumericRate(val) {
       if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
       if (typeof val === 'string') {
         const cleaned = val.replace('%', '').trim();
@@ -898,13 +900,14 @@
                   if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
                   const crimeTs = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : Date.now();
                   (c.slots || []).forEach(s => {
+                    const rolePosition = getSlotDisplayPosition(s, c.slots);
                     const uid = s.user?.id;
                     const rate = s.checkpoint_pass_rate;
                     if (uid && typeof rate === 'number' && rate > 0) {
-                      const rk = `${c.name} :: ${s.position}`;
+                      const rk = `${c.name} :: ${rolePosition}`;
                       const prev = db.cprHistory[uid]?.[rk];
                       if (!prev || srcTag === 'active' || crimeTs >= (prev.updated || 0)) {
-                        recordRate(uid, c.name, s.position, rate, srcTag);
+                        recordRate(uid, c.name, rolePosition, rate, srcTag);
                       }
                     }
                   });
@@ -1495,11 +1498,12 @@
           if (isNew) processedSet.add(c.id);
           const crimeTs = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : Date.now();
           (c.slots || []).forEach(s => {
+            const rolePosition = getSlotDisplayPosition(s, c.slots);
             const uid = s.user?.id;
             if (!uid) return;
             const joinedSec = s.user?.joined_at || c.executed_at || c.ready_at;
-            if (joinedSec) recordLastJoined(uid, Number(joinedSec) * 1000, c.name, s.position);
-            const rk = `${c.name} :: ${s.position}`;
+            if (joinedSec) recordLastJoined(uid, Number(joinedSec) * 1000, c.name, rolePosition);
+            const rk = `${c.name} :: ${rolePosition}`;
             if (isNew) {
               if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
               db.roleRunCounts[uid][rk] = (db.roleRunCounts[uid][rk] || 0) + 1;
@@ -1524,14 +1528,15 @@
         db.activeCrimes.forEach(c => {
           if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
           (c.slots || []).forEach(s => {
+            const rolePosition = getSlotDisplayPosition(s, c.slots);
             const uid = s.user?.id;
             if (uid) {
               const joinedSec = s.user?.joined_at || c.created_at;
-              if (joinedSec) recordLastJoined(uid, Number(joinedSec) * 1000, c.name, s.position);
+              if (joinedSec) recordLastJoined(uid, Number(joinedSec) * 1000, c.name, rolePosition);
             }
             if (uid && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-              const rk = `${c.name} :: ${s.position}`;
+              const rk = `${c.name} :: ${rolePosition}`;
               db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: Date.now(), source: 'active' };
             }
           });
@@ -1661,6 +1666,7 @@
           (list || []).forEach(c => {
             if (typeof c.difficulty === 'number') db.crimeTiers[c.name] = c.difficulty;
             (c.slots || []).forEach(s => {
+              const rolePosition = getSlotDisplayPosition(s, c.slots);
               const rawRate = s.checkpoint_pass_rate ?? s.pass_rate ?? s.user_pass_rate ?? null;
               const numRate = typeof rawRate === 'string' ? Number(rawRate) : rawRate;
               const isViewerSlot = s.user?.id === uid;
@@ -1670,7 +1676,7 @@
                 : null;
               if (typeof cpr === 'number' && cpr > 0) {
                 if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
-                const rk = `${c.name} :: ${s.position}`;
+                const rk = `${c.name} :: ${rolePosition}`;
                 const prev = db.cprHistory[uid][rk];
                 if (!prev || prev.source === 'personal' || isViewerSlot || srcTag === 'completed') {
                   db.cprHistory[uid][rk] = {
