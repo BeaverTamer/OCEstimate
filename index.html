@@ -992,7 +992,9 @@
 
     async function pushToFirebaseBackground() {
       try {
-        const read = await fetch(FIREBASE_ENDPOINT, { headers: { 'X-Firebase-ETag': 'true' } });
+        if (!memberSessionToken) throw new Error('Sign in with a verified Razer member account before saving the shared board.');
+        const authHeaders = { 'Authorization': 'Bearer ' + memberSessionToken };
+        const read = await fetch(FIREBASE_ENDPOINT, { headers: { ...authHeaders, 'X-Firebase-ETag': 'true' } });
         if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
         const etag = read.headers.get('ETag');
         const remoteValue = await read.json().catch(() => ({}));
@@ -1038,7 +1040,7 @@
 
         const res = await fetch(FIREBASE_ENDPOINT, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'If-Match': etag },
+          headers: { ...authHeaders, 'Content-Type': 'application/json', 'If-Match': etag },
           body: JSON.stringify(payload)
         });
         if (res.status === 412) throw new Error('Another session changed the board during save. Reload the shared board before trying again.');
@@ -1050,8 +1052,18 @@
     }
 
     async function loadFromFirebase() {
+      if (!memberSessionToken) {
+        notify('Sign in with a verified Razer alliance account to load the shared OC board.');
+        return;
+      }
       try {
-        const res = await fetch(FIREBASE_ENDPOINT);
+        const res = await fetch(FIREBASE_ENDPOINT, { headers: { 'Authorization': 'Bearer ' + memberSessionToken } });
+        if (res.status === 401) {
+          memberSessionToken = '';
+          sessionStorage.removeItem(MEMBER_SESSION_KEY);
+          updateMemberBadge();
+          throw new Error('Member session expired. Sign in again.');
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const remote = await res.json();
         if (!remote || typeof remote !== 'object') {
@@ -1085,6 +1097,7 @@
     }
 
     function queueBackgroundPersonalSync() {
+      if (!memberSessionToken) return;
       if (personalAutoTimer) clearTimeout(personalAutoTimer);
       const raw = document.getElementById('personalKey').value.trim();
       if (!/^[A-Za-z0-9]{10,32}$/.test(raw)) return;
@@ -1123,7 +1136,9 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderViewerBadge();
-      loadFromFirebase();
+      updateMemberBadge();
+      if (memberSessionToken) loadFromFirebase();
+      else notify('Sign in with a verified Razer alliance account to load the shared OC board.');
       loadOcRoleWeights();
       renderAll();
   
@@ -1507,6 +1522,58 @@
       } finally {
         btn.disabled = false;
       }
+    }
+
+    function updateMemberBadge() {
+      const badge = document.getElementById('memberBadge');
+      const signOut = document.getElementById('memberSignOutBtn');
+      if (!badge || !signOut) return;
+      if (memberSessionToken) {
+        badge.textContent = 'Verified Razer member session active for this tab.';
+        signOut.style.display = 'inline-flex';
+      } else {
+        badge.textContent = 'Shared board access requires verified Razer alliance membership.';
+        signOut.style.display = 'none';
+      }
+    }
+
+    async function memberSignInAndSync() {
+      const personalKey = document.getElementById('personalKey').value.trim();
+      const managementKey = document.getElementById('apiKey')?.value?.trim() || '';
+      const apiKey = personalKey || managementKey;
+      if (!apiKey) return notify('Enter your personal Torn API key to verify Razer membership.', true);
+      const button = document.getElementById('personalSyncBtn');
+      button.disabled = true;
+      try {
+        const response = await fetch(MEMBER_AUTH_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.token || !result.user) throw new Error(result.error || 'Razer member verification failed.');
+        memberSessionToken = result.token;
+        sessionStorage.setItem(MEMBER_SESSION_KEY, memberSessionToken);
+        setViewerUser(result.user.playerId, result.user.name);
+        updateMemberBadge();
+        await loadFromFirebase();
+        if (personalKey) await syncPersonalOpenCprs({ background: false });
+        else notify('Razer membership verified. Shared OC board loaded.');
+      } catch (error) {
+        notify('Sign-in failed: ' + error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function signOutMember() {
+      memberSessionToken = '';
+      try { sessionStorage.removeItem(MEMBER_SESSION_KEY); } catch (e) {}
+      try { localStorage.removeItem(DB_KEY); } catch (e) {}
+      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
+      setViewerUser(null, '');
+      updateMemberBadge();
+      notify('Signed out. Shared board data has been cleared from this browser tab.');
     }
 
     async function syncPersonalOpenCprs(opts = {}) {
