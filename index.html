@@ -1719,6 +1719,7 @@
     }
 
     function exportDB() {
+      if (!memberSessionVerified) return notify('Sign in with a verified Razer alliance account before exporting board data.', true);
       try {
         const blob = new Blob([JSON.stringify({ ...db, exportedAt: Date.now() }, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
@@ -1736,6 +1737,7 @@
     }
 
     function importDB(event) {
+      if (!memberSessionVerified) { event.target.value = ''; return notify('Sign in with a verified Razer alliance account before importing board data.', true); }
       const file = event.target.files && event.target.files[0];
       if (!file) return;
       if (file.size > MAX_IMPORT_BYTES) {
