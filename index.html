@@ -678,7 +678,10 @@
           const parsed = JSON.parse(raw);
           purgeZeroCprs(parsed);
           const restored = { ...empty, ...parsed };
-          if (migrated) localStorage.setItem(DB_KEY, JSON.stringify(restored));
+          if (migrated) {
+            localStorage.setItem(DB_KEY, JSON.stringify(restored));
+            localStorage.removeItem(LEGACY_DB_KEY);
+          }
           return restored;
         }
       } catch (e) {}
@@ -1139,8 +1142,9 @@
       updateMemberBadge();
       if (memberSessionToken) loadFromFirebase();
       else {
-        try { localStorage.removeItem(DB_KEY); } catch (e) {}
+        try { localStorage.removeItem(DB_KEY); localStorage.removeItem(LEGACY_DB_KEY); } catch (e) {}
         db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
+        setViewerUser(null, '');
         notify('Sign in with a verified Razer alliance account to load the shared OC board.');
       }
       loadOcRoleWeights();
