@@ -323,6 +323,19 @@
       padding-bottom: 36px;
     }
 
+    .quick-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 22px; }
+    .quick-card h3 { font-size:14px; margin-bottom:10px; }
+    .quick-list { list-style:none; }
+    .quick-list li { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+    .quick-list li:last-child { border-bottom:0; }
+    .quick-main { min-width:0; }
+    .quick-title { font-size:13px; font-weight:700; }
+    .quick-sub { font-size:11px; color:var(--text-muted); }
+    .quick-fit-table { width:100%; }
+    .quick-fit-table td { padding:8px 10px; }
+    .quick-links { display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end; }
+    @media (max-width:760px) { .quick-grid { grid-template-columns:1fr; } }
+
     .crime-card:hover { border-color: var(--border-glow); }
 
     .crime-top {
@@ -511,12 +524,35 @@
     </section>
 
     <nav class="nav-tabs">
-      <button type="button" class="nav-tab active" onclick="openTab('tabCrimes', this)">Active &amp; Planning OCs</button>
-      <button type="button" class="nav-tab" onclick="openTab('tabRoster', this)">CE Ranking &amp; Role Matrix</button>
-      <button type="button" class="nav-tab" onclick="openTab('tabOpt', this)">Exact-CPR Seat Recommender</button>
+      <button type="button" class="nav-tab active" onclick="openTab('tabCrimes', this)">Quick Picks &amp; Open OCs</button>
+      <button type="button" class="nav-tab" onclick="openTab('tabRoster', this)">Roster &amp; CPR History</button>
+      <button type="button" class="nav-tab" onclick="openTab('tabOpt', this)">Detailed Role Optimizer</button>
     </nav>
 
     <section id="tabCrimes" class="tab-pane active">
+      <div class="section-bar">
+        <h2>Quick Picks</h2>
+        <p class="muted" style="font-size:12px;">Your strongest open seats, the best available member for every open role, and each member’s best fits.</p>
+      </div>
+      <div class="quick-grid">
+        <div class="card quick-card">
+          <h3>Your Best Open Seats</h3>
+          <div id="myQuickPicks"><p class="muted">Sign in to see your matches.</p></div>
+        </div>
+        <div class="card quick-card">
+          <h3>Best Available Player Per Role</h3>
+          <div id="roleQuickPicks"><p class="muted">Loading role recommendations...</p></div>
+        </div>
+        <div class="card quick-card" style="grid-column:1/-1;">
+          <h3>Best OC Options For Each Member</h3>
+          <div class="table-box" style="margin:0;">
+            <table class="quick-fit-table">
+              <thead><tr><th>Member</th><th>Best Matches</th></tr></thead>
+              <tbody id="memberQuickPicks"><tr><td colspan="2" class="muted">Loading member recommendations...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
       <div class="section-bar">
         <h2>Active &amp; Planning Scenarios</h2>
         <p class="muted" style="font-size:12px;">Overall success uses Torn scenario flowcharts. A result appears only when every position is filled and has an exact CPR. Only the scenario name and CPR numbers are sent to the probability service; no player IDs or Torn API keys are sent.</p>
@@ -1034,10 +1070,10 @@
         const read = await fetch(FIREBASE_ENDPOINT, { headers: { ...authHeaders, 'X-Firebase-ETag': 'true' } });
         if (read.status === 401) { signOutMember(); throw new Error('Member session expired. Sign in again.'); }
         if (!read.ok) throw new Error(`Firebase read HTTP ${read.status}`);
-        const etag = read.headers.get('ETag');
+        const etag = read.headers.get('ETag') || read.headers.get('X-RWT-Firebase-ETag');
         const remoteValue = await read.json().catch(() => ({}));
         const remote = remoteValue && typeof remoteValue === 'object' ? remoteValue : {};
-        if (!etag) throw new Error('Firebase did not provide an ETag; refusing an unsafe overwrite.');
+        if (!etag) throw new Error('The Worker did not forward Firebase’s ETag. Check that the latest TornProxy Worker version is deployed; no overwrite was attempted.');
         const payload = { ...remote, ...getSharedPayload() };
 
         // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
@@ -1859,9 +1895,117 @@
       const fullOdds = db.activeCrimes.map(c => calcTrueCrimeSuccessRate(c, c.slots || [])).filter(x => typeof x.rate === 'number').map(x => x.rate);
       document.getElementById('kpiWin').textContent = fullOdds.length ? `${(fullOdds.reduce((a, b) => a + b, 0) / fullOdds.length).toFixed(1)}%` : '—';
 
+      renderQuickPicks();
       renderCrimes();
       renderRoster();
       renderOptimizer();
+    }
+
+    function tornCrimeUrl(crime) {
+      const crimeId = crime && (crime.id ?? crime.crime_id);
+      if (crimeId === undefined || crimeId === null || String(crimeId).trim() === '') return TORN_OC_PAGE_URL;
+      return `https://www.torn.com/factions.php?step=your&type=1#/tab=crimes&crimeId=${encodeURIComponent(String(crimeId))}`;
+    }
+
+    function getOpenRoleRows() {
+      const rows = [];
+      (db.activeCrimes || []).forEach(crime => {
+        (crime.slots || []).forEach(slot => {
+          if (slot.user?.id) return;
+          const position = getSlotDisplayPosition(slot, crime.slots || []);
+          rows.push({
+            crime,
+            slot,
+            position,
+            roleKey: `${crime.name} :: ${position}`,
+            weight: getRoleWeight(crime.name, position)
+          });
+        });
+      });
+      return rows;
+    }
+
+    function getMemberBestOpenOptions(uid, openRows, limit = 3) {
+      return openRows.map(row => {
+        const info = getMultiFactorCpr(uid, row.roleKey);
+        if (!info || typeof info.val !== 'number') return null;
+        return { ...row, info, runs: db.roleRunCounts?.[uid]?.[row.roleKey] || 0 };
+      }).filter(Boolean).sort((a, b) =>
+        b.info.val - a.info.val ||
+        (Number(b.weight) || 0) - (Number(a.weight) || 0) ||
+        b.runs - a.runs
+      ).slice(0, limit);
+    }
+
+    function quickOptionHtml(option) {
+      const weight = option.weight === null ? '' : ` <span class="run-tag">Impact ${option.weight.toFixed(1)}</span>`;
+      const source = option.info.rawSource === 'tornstats' ? 'Stats' : 'Exact CPR';
+      return `<li>
+        <div class="quick-main">
+          <div class="quick-title">${escapeHtml(option.crime.name)} <span class="muted">· ${escapeHtml(option.position)}</span></div>
+          <div class="quick-sub">${source}: <strong>${option.info.val}%</strong>${weight}</div>
+        </div>
+        <a class="join-btn" href="${tornCrimeUrl(option.crime)}" target="_blank" rel="noopener noreferrer">Join &nearr;</a>
+      </li>`;
+    }
+
+    function renderQuickPicks() {
+      const mine = document.getElementById('myQuickPicks');
+      const roles = document.getElementById('roleQuickPicks');
+      const members = document.getElementById('memberQuickPicks');
+      if (!mine || !roles || !members) return;
+      const openRows = getOpenRoleRows();
+      if (!memberSessionVerified || !db.ceOrder.length) {
+        mine.innerHTML = '<p class="muted">Verified member sign-in and roster data are needed for recommendations.</p>';
+        roles.innerHTML = '<p class="muted">No roster data available.</p>';
+        members.innerHTML = '<tr><td colspan="2" class="muted">No roster data available.</td></tr>';
+        return;
+      }
+
+      const busy = new Set();
+      (db.activeCrimes || []).forEach(crime => (crime.slots || []).forEach(slot => {
+        if (slot.user?.id) busy.add(String(slot.user.id));
+      }));
+
+      const viewerId = viewerUser?.id ? String(viewerUser.id) : '';
+      if (!viewerId) {
+        mine.innerHTML = '<p class="muted">Sign in with your personal Torn key to see your own best seats.</p>';
+      } else if (busy.has(viewerId)) {
+        mine.innerHTML = '<p class="muted">You are already assigned to an active OC. Your other options are listed below.</p>';
+      } else {
+        const mineOptions = getMemberBestOpenOptions(viewerId, openRows, 5);
+        mine.innerHTML = mineOptions.length
+          ? `<ol class="quick-list">${mineOptions.map(quickOptionHtml).join('')}</ol>`
+          : '<p class="muted">No exact CPR match found for the currently open roles. Use “Sign In / Sync My Rates” to refresh your personal rates.</p>';
+      }
+
+      const topByRole = openRows.map(row => {
+        const candidates = db.ceOrder.filter(uid => !busy.has(String(uid))).map(uid => {
+          const info = getMultiFactorCpr(uid, row.roleKey);
+          return info && typeof info.val === 'number' ? {
+            uid, member: db.members[uid] || { name: `ID ${uid}` }, info,
+            runs: db.roleRunCounts?.[uid]?.[row.roleKey] || 0
+          } : null;
+        }).filter(Boolean).sort((a, b) => b.info.val - a.info.val || b.runs - a.runs);
+        return { ...row, best: candidates[0] || null };
+      });
+      roles.innerHTML = topByRole.length
+        ? `<ul class="quick-list">${topByRole.map(row => {
+            if (!row.best) return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">No member has an exact CPR recorded</div></div><span class="badge warn">Needs data</span></li>`;
+            return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">Best: <strong>${escapeHtml(row.best.member.name)}</strong> · ${row.best.info.val}% CPR · ${row.best.runs} prior runs</div></div><a class="join-btn" href="${tornCrimeUrl(row.crime)}" target="_blank" rel="noopener noreferrer">Open OC &nearr;</a></li>`;
+          }).join('')}</ul>`
+        : '<p class="muted">No open roles right now.</p>';
+
+      const memberRows = db.ceOrder.map(uid => {
+        const member = db.members[uid] || { name: `ID ${uid}` };
+        if (busy.has(String(uid))) return `<tr><td><strong>${escapeHtml(member.name)}</strong></td><td><span class="muted">Already assigned to an active OC</span></td></tr>`;
+        const options = getMemberBestOpenOptions(uid, openRows, 3);
+        const links = options.length ? options.map(option =>
+          `<span class="role-chip"><strong>${option.info.val}%</strong> ${escapeHtml(option.crime.name)} · ${escapeHtml(option.position)} <a href="${tornCrimeUrl(option.crime)}" target="_blank" rel="noopener noreferrer">Join &nearr;</a></span>`
+        ).join('') : '<span class="muted">No exact CPR matches for open roles</span>';
+        return `<tr><td><strong>${escapeHtml(member.name)}</strong></td><td>${links}</td></tr>`;
+      }).join('');
+      members.innerHTML = memberRows || '<tr><td colspan="2" class="muted">No members found.</td></tr>';
     }
 
     function renderCrimes() {
@@ -1893,7 +2037,7 @@
 
           const rightControls = [];
           if (!uid) {
-            rightControls.push(`<a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer" title="Open Torn Organized Crimes tab to join ${escapeHtml(c.name)} (${escapeHtml(rolePosition)})">Join OC &nearr;</a>`);
+            rightControls.push(`<a class="join-btn" href="${tornCrimeUrl(c)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(c.name)} in Torn to choose ${escapeHtml(rolePosition)}">Join This OC &nearr;</a>`);
             if (myRates?.tornInfo && typeof myRates.tornInfo.val === 'number') {
               const tVal = myRates.tornInfo.val;
               rightControls.push(`<span class="badge ${getBadge(tVal)}">Torn ${tVal}%</span>`);
@@ -2079,7 +2223,7 @@
           return `
             <li class="slot-row">
               <div class="slot-main"><span><span class="slot-role">${escapeHtml(rolePosition)}</span>${roleWeight === null ? '' : `<span class="run-tag">Weight ${roleWeight.toFixed(1)}</span> `}${escapeHtml(best.m.name)} <span class="muted">(#${best.m.ceRank})</span></span>${badge}</div>
-              <div class="slot-sub"><a class="join-btn" href="${TORN_OC_PAGE_URL}" target="_blank" rel="noopener noreferrer">Join OC &nearr;</a></div>${historyNote}
+              <div class="slot-sub"><a class="join-btn" href="${tornCrimeUrl(c)}" target="_blank" rel="noopener noreferrer">Join This OC &nearr;</a></div>${historyNote}
             </li>
           `;
         }).join('');
