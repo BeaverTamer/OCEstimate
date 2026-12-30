@@ -502,7 +502,7 @@
         <div class="kpi-num" id="kpiRuns">0</div>
       </div>
       <div class="card">
-        <span class="kpi-title">Avg Win Odds</span>
+        <span class="kpi-title">Avg Calculated Success</span>
         <div class="kpi-num" id="kpiWin">&mdash;</div>
         <div class="kpi-sub">Scenario flowchart results</div>
       </div>
@@ -615,6 +615,7 @@
     // Purge any legacy stored API keys on load so no keys are ever stored
     try {
       localStorage.removeItem('razers_oc2_local_apikey');
+      localStorage.removeItem('torn_oc2_glass_apikey');
       localStorage.removeItem('razers_oc2_gh_fb_cfg');
     } catch (e) {}
 
@@ -1340,46 +1341,6 @@
         tornInfo: info && info.source !== 'tornstats' ? info : null,
         tsInfo: info && info.source === 'tornstats' ? info : null
       };
-    }
-
-    function getWeightedOcEstimate() {
-      // No synthetic weighted guesses
-      return null;
-    }
-
-    function getEmpiricalRoleRate(uid, roleKey) {
-      const uRec = uid ? db.userRoleOutcomes?.[uid]?.[roleKey] : null;
-      if (uRec && uRec.total >= 2) {
-        return {
-          rate: Math.round((uRec.pass / uRec.total) * 100),
-          total: uRec.total,
-          scope: 'personal'
-        };
-      }
-      const cRec = db.crimeOutcomes?.[roleKey];
-      if (cRec && cRec.total >= 2) {
-        return {
-          rate: Math.round((cRec.pass / cRec.total) * 100),
-          total: cRec.total,
-          scope: 'faction'
-        };
-      }
-      return null;
-    }
-
-    function getCrimeCheckpointParameters(crime, slots) {
-      const parameters = [], missing = [];
-      (slots || []).forEach(slot => {
-        const uid = slot.user && slot.user.id;
-        let cpr = typeof slot.checkpoint_pass_rate === "number" && slot.checkpoint_pass_rate > 0 ? slot.checkpoint_pass_rate : null;
-        if (cpr === null && uid) {
-          const entry = db.cprHistory && db.cprHistory[uid] && db.cprHistory[uid][crime.name + " :: " + slot.position];
-          if (entry && typeof entry.cpr === "number" && entry.cpr > 0 && entry.source !== "empirical") cpr = entry.cpr;
-        }
-        if (cpr === null) missing.push(slot.position);
-        else parameters.push(Math.max(0, Math.min(100, cpr)));
-      });
-      return { parameters, missing };
     }
 
     function calcTrueCrimeSuccessRate(crime, slots) {
