@@ -702,7 +702,37 @@
     }
 
     function normalizeRoleName(str) {
-      return String(str || '').trim().replace(/\s+/g, ' ');
+      return String(str || '').trim().replace(/\\s+/g, ' ');
+    }
+
+    function getSlotBasePosition(slot) {
+      let raw = normalizeRoleName(slot?.position_info?.label || slot?.label || slot?.position || slot?.name || 'Unknown');
+      const suffix = raw.match(/^(.*?)\\s*#\\s*(\\d+)$/);
+      return { base: normalizeRoleName(suffix ? suffix[1] : raw), suffixNumber: suffix ? Number(suffix[2]) : null };
+    }
+
+    function getSlotPositionOrder(slot, fallbackIndex = 0) {
+      const id = String(slot?.position_info?.id || slot?.id || slot?.position_id || '').toUpperCase();
+      const match = id.match(/^P(\\d+)$/);
+      return match ? Number(match[1]) : 1000 + fallbackIndex;
+    }
+
+    function getOrderedCrimeSlots(slots) {
+      return (slots || []).map((slot, index) => ({ slot, index, order: getSlotPositionOrder(slot, index) }))
+        .sort((a, b) => a.order - b.order || a.index - b.index)
+        .map(item => item.slot);
+    }
+
+    function getSlotDisplayPosition(slot, allSlots = []) {
+      const info = getSlotBasePosition(slot);
+      const baseKey = info.base.toLowerCase();
+      const sameRole = (allSlots || []).filter(other => getSlotBasePosition(other).base.toLowerCase() === baseKey);
+      if (info.suffixNumber !== null) return info.base + ' #' + info.suffixNumber;
+      if (sameRole.length <= 1) return info.base;
+      const explicitNumber = Number(slot?.position_info?.number ?? slot?.number ?? slot?.position_number);
+      if (Number.isFinite(explicitNumber) && explicitNumber > 0) return info.base + ' #' + explicitNumber;
+      const orderedSameRole = getOrderedCrimeSlots(sameRole);
+      return info.base + ' #' + (orderedSameRole.indexOf(slot) + 1);
     }
 
     function matchCanonicalCrimeName(rawCrime) {
@@ -1369,6 +1399,23 @@
         tornInfo: info && info.source !== 'tornstats' ? info : null,
         tsInfo: info && info.source === 'tornstats' ? info : null
       };
+    }
+
+    function getCrimeCheckpointParameters(crime, slots) {
+      const parameters = [], missing = [];
+      const orderedSlots = getOrderedCrimeSlots(slots);
+      orderedSlots.forEach(slot => {
+        const position = getSlotDisplayPosition(slot, slots);
+        const uid = slot.user?.id;
+        let cpr = typeof slot.checkpoint_pass_rate === 'number' && slot.checkpoint_pass_rate > 0 ? slot.checkpoint_pass_rate : null;
+        if (cpr === null && uid) {
+          const entry = db.cprHistory?.[uid]?.[crime.name + ' :: ' + position];
+          if (entry && typeof entry.cpr === 'number' && entry.cpr > 0 && entry.source !== 'empirical') cpr = entry.cpr;
+        }
+        if (cpr === null) missing.push(position);
+        else parameters.push(Math.max(0, Math.min(100, cpr)));
+      });
+      return { parameters, missing };
     }
 
     function calcTrueCrimeSuccessRate(crime, slots) {
