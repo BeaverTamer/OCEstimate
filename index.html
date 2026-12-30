@@ -838,7 +838,7 @@
       const endpointsHit = [];
       const errors = [];
 
-      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats') => {
+      const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats', observedAt = null) => {
         const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
@@ -849,11 +849,14 @@
         const rk = `${crimeName} :: ${roleName}`;
         const prev = db.cprHistory[uid][rk];
         const rounded = Math.round(rateVal);
+        const syncedAt = Date.now();
         db.cprHistory[uid][rk] = {
           cpr: rounded,
           crime: crimeName,
           difficulty: tier,
-          updated: Date.now(),
+          updated: observedAt || syncedAt,
+          observedAt: Number.isFinite(Number(observedAt)) && Number(observedAt) > 0 ? Number(observedAt) : null,
+          syncedAt,
           source: sourceName
         };
         if (!prev || prev.cpr !== rounded || prev.source !== sourceName) {
@@ -944,7 +947,7 @@
                       const rk = `${c.name} :: ${rolePosition}`;
                       const prev = db.cprHistory[uid]?.[rk];
                       if (!prev || srcTag === 'active' || crimeTs >= (prev.updated || 0)) {
-                        recordRate(uid, c.name, rolePosition, rate, srcTag);
+                        recordRate(uid, c.name, rolePosition, rate, srcTag, srcTag === 'completed' ? crimeTs : Date.now());
                       }
                     }
                   });
@@ -1079,7 +1082,26 @@
         // Merge record-based data before the conditional write so an older tab cannot erase newer CPR history.
         const mergedMembers = { ...(remote.members || {}) };
         Object.entries(payload.members || {}).forEach(([uid, member]) => {
-          mergedMembers[uid] = { ...(mergedMembers[uid] || {}), ...(member || {}) };
+          const prior = mergedMembers[uid] || {};
+          const incoming = member || {};
+          const merged = { ...prior, ...incoming };
+          const priorSnapshots = Array.isArray(prior.crimeSkillSnapshots) ? prior.crimeSkillSnapshots : [];
+          const incomingSnapshots = Array.isArray(incoming.crimeSkillSnapshots) ? incoming.crimeSkillSnapshots : [];
+          const snapshotsByTime = new Map();
+          [...priorSnapshots, ...incomingSnapshots].forEach(snapshot => {
+            const capturedAt = Number(snapshot?.capturedAt || 0);
+            if (capturedAt > 0) snapshotsByTime.set(capturedAt, snapshot);
+          });
+          merged.crimeSkillSnapshots = [...snapshotsByTime.values()]
+            .sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8);
+          const priorCurrent = prior.crimeSkillSnapshot || null;
+          const incomingCurrent = incoming.crimeSkillSnapshot || null;
+          if (priorCurrent && (!incomingCurrent || Number(priorCurrent.capturedAt || 0) > Number(incomingCurrent.capturedAt || 0))) {
+            merged.crimeSkillSnapshot = priorCurrent;
+            merged.crimeCats = prior.crimeCats;
+            merged.totalSkill = prior.totalSkill;
+          }
+          mergedMembers[uid] = merged;
         });
         payload.members = mergedMembers;
         payload.crimeTiers = { ...(remote.crimeTiers || {}), ...(payload.crimeTiers || {}) };
@@ -1119,7 +1141,11 @@
         });
         if (res.status === 401) { signOutMember(); throw new Error('Member session expired. Sign in again.'); }
         if (res.status === 412) throw new Error('Another session changed the board during save. Reload the shared board before trying again.');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const detail = await res.text().catch(() => '');
+          const shortDetail = detail ? `: ${detail.slice(0, 220)}` : '';
+          throw new Error(`HTTP ${res.status}${shortDetail}`);
+        }
         notify(`Saved board "${BOARD_ID}" with shared-history merge protection.`);
       } catch (e) {
         notify(`Firebase save paused: ${e.message}`, true);
@@ -1146,7 +1172,27 @@
           renderAll();
           return notify(`Connected to "${BOARD_ID}" (empty board).`);
         }
-        db.members = remote.members || db.members || {};
+        const localMembers = db.members || {};
+        db.members = { ...(remote.members || {}) };
+        Object.entries(localMembers).forEach(([uid, localMember]) => {
+          const remoteMember = db.members[uid] || {};
+          const localSnapshots = Array.isArray(localMember?.crimeSkillSnapshots) ? localMember.crimeSkillSnapshots : [];
+          const remoteSnapshots = Array.isArray(remoteMember?.crimeSkillSnapshots) ? remoteMember.crimeSkillSnapshots : [];
+          const snapshotsByTime = new Map();
+          [...remoteSnapshots, ...localSnapshots].forEach(snapshot => {
+            const capturedAt = Number(snapshot?.capturedAt || 0);
+            if (capturedAt > 0) snapshotsByTime.set(capturedAt, snapshot);
+          });
+          const merged = { ...localMember, ...remoteMember,
+            crimeSkillSnapshots: [...snapshotsByTime.values()].sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8)
+          };
+          if (localMember?.crimeSkillSnapshot && Number(localMember.crimeSkillSnapshot.capturedAt || 0) > Number(remoteMember?.crimeSkillSnapshot?.capturedAt || 0)) {
+            merged.crimeSkillSnapshot = localMember.crimeSkillSnapshot;
+            merged.crimeCats = localMember.crimeCats;
+            merged.totalSkill = localMember.totalSkill;
+          }
+          db.members[uid] = merged;
+        });
         db.ceOrder = Array.isArray(remote.ceOrder) ? remote.ceOrder : (db.ceOrder || []);
         db.cprHistory = remote.cprHistory || db.cprHistory || {};
         purgeZeroCprs(db);
@@ -1616,7 +1662,8 @@
             if (uid && typeof s.checkpoint_pass_rate === 'number' && s.checkpoint_pass_rate > 0) {
               if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
               const rk = `${c.name} :: ${rolePosition}`;
-              db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: Date.now(), source: 'active' };
+              const observedAt = Date.now();
+              db.cprHistory[uid][rk] = { cpr: s.checkpoint_pass_rate, crime: c.name, difficulty: c.difficulty, updated: observedAt, observedAt, syncedAt: observedAt, source: 'active' };
             }
           });
         });
@@ -1695,8 +1742,27 @@
           const res = await fetchSkillScanMember(uid, key);
           if (res.personalstats?.crimes && db.members[uid]) {
             const cObj = res.personalstats.crimes;
-            db.members[uid].crimeCats = cObj;
-            db.members[uid].totalSkill = Object.values(cObj).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
+            const crimeSkills = Object.fromEntries(Object.entries(cObj).filter(([, value]) =>
+              typeof value === 'number' && Number.isFinite(value) && value >= 0
+            ));
+            if (Object.keys(crimeSkills).length) {
+              const capturedAt = Date.now();
+              const member = db.members[uid];
+              member.crimeCats = crimeSkills;
+              member.totalSkill = Object.values(crimeSkills).reduce((sum, value) => sum + value, 0);
+              member.crimeSkillSnapshot = {
+                capturedAt,
+                source: 'torn-api-v2-personalstats-crimes',
+                fields: Object.keys(crimeSkills).length
+              };
+              const snapshots = Array.isArray(member.crimeSkillSnapshots) ? member.crimeSkillSnapshots : [];
+              if (!snapshots.some(snapshot => Number(snapshot?.capturedAt) === capturedAt)) {
+                snapshots.push({ capturedAt, skills: crimeSkills });
+              }
+              member.crimeSkillSnapshots = snapshots
+                .filter(snapshot => Number(snapshot?.capturedAt) > 0 && snapshot.skills && typeof snapshot.skills === 'object')
+                .sort((a, b) => Number(a.capturedAt) - Number(b.capturedAt)).slice(-8);
+            }
           }
           completed++;
           const nextUid = db.ceOrder[index + 1] || null;
@@ -2206,10 +2272,15 @@
         }
 
 
-        return `
+        const skillSnapshot = m.crimeSkillSnapshot;
+        const skillAge = skillSnapshot?.capturedAt
+          ? \`<div class="muted" style="font-size:10px;">Crime skills checked ${formatElapsedSince(skillSnapshot.capturedAt)}</div>\`
+          : '<div class="muted" style="font-size:10px;">Crime skills not scanned</div>';
+
+        return \`
           <tr>
             <td><span class="rank-pill">#${ceNum}</span></td>
-            <td><strong>${escapeHtml(m.name)}</strong></td>
+            <td><strong>${escapeHtml(m.name)}</strong>${skillAge}</td>
             <td>${formatElapsedSince(joinedTs)}${joinedSub}</td>
             <td><span class="badge ${band.empirical ? 'good' : 'info'}">${escapeHtml(band.label)}</span></td>
             <td>${runs}</td>
