@@ -1633,31 +1633,89 @@
       }
     }
 
+    const SKILL_SCAN_CURSOR_KEY = 'razers_oc_skill_scan_cursor_v1';
+
+    function scanRetryDelay(response, attempt) {
+      const retryAfter = Number(response?.headers?.get('Retry-After'));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(60000, retryAfter * 1000);
+      return Math.min(30000, 2000 * Math.pow(2, attempt));
+    }
+
+    async function fetchSkillScanMember(uid, key) {
+      const url = `${buildTornUrl(`v2/user/${encodeURIComponent(uid)}/personalstats`, key)}&cat=crimes`;
+      let lastError;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        let response;
+        try {
+          response = await fetch(url);
+          const payload = await response.json().catch(() => ({}));
+          const apiError = payload?.error;
+          const rateLimited = response.status === 429 || Number(apiError?.code) === 5 ||
+            /too many requests|rate.?limit/i.test(String(apiError?.error || apiError?.message || ''));
+          if (rateLimited) {
+            lastError = new Error('Torn rate limit');
+            if (attempt === 4) break;
+            const delay = scanRetryDelay(response, attempt);
+            notify(`Torn rate limit reached. Pausing ${Math.ceil(delay / 1000)}s before retrying this member...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            continue;
+          }
+          if (!response.ok) throw new Error(`Torn returned HTTP ${response.status}`);
+          if (apiError) throw new Error(apiError.error || 'Torn API error');
+          return payload;
+        } catch (error) {
+          lastError = error;
+          if (/rate limit/i.test(error.message) || attempt === 4) break;
+          const delay = Math.min(30000, 1500 * Math.pow(2, attempt));
+          notify(`Temporary scan error. Retrying in ${Math.ceil(delay / 1000)}s...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+        }
+      }
+      throw lastError || new Error('Torn scan failed');
+    }
+
     async function scanSkills() {
       let key = '';
       try { key = sanitizeApiKey(document.getElementById('apiKey').value); } catch (e) { return notify(e.message, true); }
       if (!key || !db.ceOrder.length) return notify('Enter a faction key and sync first.', true);
       const btn = document.getElementById('scanBtn');
       btn.disabled = true;
+      let completed = 0;
       try {
-        let i = 0;
-        for (const uid of db.ceOrder) {
-          notify(`Scanning crime skills (${++i}/${db.ceOrder.length})...`);
-          const res = await fetch(`${buildTornUrl(`v2/user/${encodeURIComponent(uid)}/personalstats`, key)}&cat=crimes`).then(r => r.json());
-          if (res.error) throw new Error(res.error.error || 'API Error');
+        let startIndex = 0;
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(SKILL_SCAN_CURSOR_KEY) || 'null');
+          if (saved?.boardSize === db.ceOrder.length && saved?.nextUid && db.ceOrder.includes(saved.nextUid)) {
+            startIndex = db.ceOrder.indexOf(saved.nextUid);
+          }
+        } catch (e) {}
+        for (let index = startIndex; index < db.ceOrder.length; index++) {
+          const uid = db.ceOrder[index];
+          notify(`Scanning crime skills (${index + 1}/${db.ceOrder.length})...`);
+          const res = await fetchSkillScanMember(uid, key);
           if (res.personalstats?.crimes && db.members[uid]) {
             const cObj = res.personalstats.crimes;
             db.members[uid].crimeCats = cObj;
             db.members[uid].totalSkill = Object.values(cObj).reduce((a, v) => typeof v === 'number' ? a + v : a, 0);
           }
-          await new Promise(r => setTimeout(r, 700));
+          completed++;
+          const nextUid = db.ceOrder[index + 1] || null;
+          try {
+            if (nextUid) sessionStorage.setItem(SKILL_SCAN_CURSOR_KEY, JSON.stringify({ boardSize: db.ceOrder.length, nextUid }));
+            else sessionStorage.removeItem(SKILL_SCAN_CURSOR_KEY);
+          } catch (e) {}
+          saveDB();
+          await new Promise(resolve => setTimeout(resolve, 1300));
         }
         saveDB();
         renderAll();
         scheduleFirebaseSave();
-        notify('Skill scan complete. Saving to DB...');
+        notify(`Skill scan complete (${completed} members). Saving to shared board...`);
       } catch (e) {
-        notify(`Scan stopped: ${e.message}`, true);
+        saveDB();
+        renderAll();
+        scheduleFirebaseSave();
+        notify(`Scan paused after ${completed} members: ${e.message}. Your progress is saved; run Scan Skills again to resume.`, true);
       } finally {
         btn.disabled = false;
       }
