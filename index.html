@@ -1615,6 +1615,80 @@
       }
     }
 
+    function exportDB() {
+      try {
+        const blob = new Blob([JSON.stringify({ ...db, exportedAt: Date.now() }, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "razers-oc-board-" + new Date().toISOString().slice(0, 10) + ".json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notify("Board data exported.");
+      } catch (error) {
+        notify("Export failed: " + error.message, true);
+      }
+    }
+
+    function importDB(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        notify("Import file is larger than the 5 MB limit.", true);
+        event.target.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || ""));
+          if (!data || typeof data !== "object" || !data.cprHistory || typeof data.cprHistory !== "object") {
+            throw new Error("This does not look like a compatible OC board export.");
+          }
+          Object.entries(data.members || {}).forEach(([uid, member]) => {
+            db.members[uid] = { ...(db.members[uid] || {}), ...(member || {}) };
+          });
+          Object.entries(data.cprHistory || {}).forEach(([uid, roles]) => {
+            if (!db.cprHistory[uid]) db.cprHistory[uid] = {};
+            Object.entries(roles || {}).forEach(([role, entry]) => {
+              const old = db.cprHistory[uid][role];
+              if (!old || Number(entry.updated || 0) >= Number(old.updated || 0)) db.cprHistory[uid][role] = entry;
+            });
+          });
+          Object.entries(data.roleRunCounts || {}).forEach(([uid, roles]) => {
+            if (!db.roleRunCounts[uid]) db.roleRunCounts[uid] = {};
+            Object.entries(roles || {}).forEach(([role, count]) => {
+              db.roleRunCounts[uid][role] = Math.max(Number(db.roleRunCounts[uid][role] || 0), Number(count || 0));
+            });
+          });
+          db.crimeTiers = { ...(db.crimeTiers || {}), ...(data.crimeTiers || {}) };
+          db.ceOrder = Array.isArray(data.ceOrder) && data.ceOrder.length ? data.ceOrder : db.ceOrder;
+          db.activeCrimes = Array.isArray(data.activeCrimes) && data.activeCrimes.length ? data.activeCrimes : db.activeCrimes;
+          db.processedCrimeIds = Array.from(new Set([...(db.processedCrimeIds || []), ...(data.processedCrimeIds || [])])).slice(-MAX_PROCESSED_IDS);
+          saveDB();
+          renderAll();
+          scheduleFirebaseSave();
+          notify("Board data merged. Existing newer CPR records were preserved.");
+        } catch (error) {
+          notify("Import failed: " + error.message, true);
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.onerror = () => notify("Could not read the selected import file.", true);
+      reader.readAsText(file);
+    }
+
+    function resetDB() {
+      if (!confirm("Clear this browser's local OC board copy? The shared Firebase board will not be deleted.")) return;
+      localStorage.removeItem(DB_KEY);
+      db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
+      renderAll();
+      notify("Local copy cleared. The shared Firebase board is unchanged.");
+    }
+
     function renderAll() {
       document.getElementById('kpiCrimes').textContent = db.activeCrimes.length;
       document.getElementById('kpiMembers').textContent = db.ceOrder.length;
