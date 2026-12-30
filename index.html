@@ -841,6 +841,8 @@
       const recordRate = (uid, rawCrime, rawRole, rawRate, sourceName = 'tornstats', observedAt = null) => {
         const rateVal = extractNumericRate(rawRate);
         if (!uid || !Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 100) return;
+        const existingForRole = db.cprHistory?.[uid]?.[`${matchCanonicalCrimeName(rawCrime)} :: ${matchCanonicalRoleName(matchCanonicalCrimeName(rawCrime), rawRole)}`];
+        if (sourceName === 'tornstats' && existingForRole && ['completed', 'personal', 'active'].includes(existingForRole.source)) return;
         const crimeName = matchCanonicalCrimeName(rawCrime);
         const roleName = matchCanonicalRoleName(crimeName, rawRole);
         if (!crimeName || !roleName) return;
@@ -1567,7 +1569,15 @@
       // Overall OC outcomes do not identify which member passed an individual checkpoint.
       if (exactEntry && typeof exactEntry.cpr === 'number' && exactEntry.cpr > 0 && exactEntry.cpr <= 100 && exactEntry.source !== 'empirical') {
         const srcTag = exactEntry.source === 'tornstats' ? 'Stats' : (exactEntry.source === 'personal' ? 'Torn' : (exactEntry.source === 'active' ? 'Live slot' : 'Historical Torn'));
-        return { val: exactEntry.cpr, trueRate: exactEntry.cpr, runs, source: srcTag, rawSource: exactEntry.source || '' };
+        return {
+          val: exactEntry.cpr,
+          trueRate: exactEntry.cpr,
+          runs,
+          source: srcTag,
+          rawSource: exactEntry.source || '',
+          observedAt: Number(exactEntry.observedAt || 0) || null,
+          syncedAt: Number(exactEntry.syncedAt || exactEntry.updated || 0) || null
+        };
       }
       return null;
     }
@@ -2063,11 +2073,16 @@
 
     function quickOptionHtml(option) {
       const weight = option.weight === null ? '' : ` <span class="run-tag">Impact ${option.weight.toFixed(1)}</span>`;
-      const source = option.info.rawSource === 'tornstats' ? 'Stats' : 'Exact CPR';
+      const source = option.info.rawSource === 'tornstats' ? 'TornStats' : 'Torn';
+      const rateTime = option.info.observedAt
+        ? `Observed ${formatElapsedSince(option.info.observedAt)}`
+        : option.info.rawSource === 'tornstats' && option.info.syncedAt
+          ? `Synced ${formatElapsedSince(option.info.syncedAt)} · observation date unavailable`
+          : '';
       return `<li>
         <div class="quick-main">
           <div class="quick-title">${escapeHtml(option.crime.name)} <span class="muted">· ${escapeHtml(option.position)}</span></div>
-          <div class="quick-sub">${source}: <strong>${option.info.val}%</strong>${weight}</div>
+          <div class="quick-sub">${source}: <strong>${option.info.val}%</strong>${weight}${rateTime ? ` <span class="muted">· ${rateTime}</span>` : ''}</div>
         </div>
         <a class="join-btn" href="${tornCrimeUrl(option.crime)}" target="_blank" rel="noopener noreferrer">Join &nearr;</a>
       </li>`;
@@ -2116,7 +2131,12 @@
       roles.innerHTML = topByRole.length
         ? `<ul class="quick-list">${topByRole.map(row => {
             if (!row.best) return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">No member has an exact CPR recorded</div></div><span class="badge warn">Needs data</span></li>`;
-            return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">Best: <strong>${escapeHtml(row.best.member.name)}</strong> · ${row.best.info.val}% CPR · ${row.best.runs} prior runs</div></div><a class="join-btn" href="${tornCrimeUrl(row.crime)}" target="_blank" rel="noopener noreferrer">Open OC &nearr;</a></li>`;
+            const rateTime = row.best.info.observedAt
+              ? `Observed ${formatElapsedSince(row.best.info.observedAt)}`
+              : row.best.info.rawSource === 'tornstats' && row.best.info.syncedAt
+                ? `TornStats synced ${formatElapsedSince(row.best.info.syncedAt)} (observation date unavailable)`
+                : '';
+            return `<li><div class="quick-main"><div class="quick-title">${escapeHtml(row.crime.name)} · ${escapeHtml(row.position)}</div><div class="quick-sub">Best: <strong>${escapeHtml(row.best.member.name)}</strong> · ${row.best.info.val}% CPR · ${row.best.runs} prior runs${rateTime ? ` · ${rateTime}` : ''}</div></div><a class="join-btn" href="${tornCrimeUrl(row.crime)}" target="_blank" rel="noopener noreferrer">Open OC &nearr;</a></li>`;
           }).join('')}</ul>`
         : '<p class="muted">No open roles right now.</p>';
 
@@ -2259,13 +2279,23 @@
           const hist = Object.entries(db.cprHistory[uid] || {});
           cprCell = hist.length ? hist.map(([rk, d]) => {
             const tag = d.source === 'tornstats' ? 'Stats' : 'Torn';
-            return `<span class="role-chip">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${tag} ${d.cpr}%</strong></span>`;
+            const when = d.observedAt
+              ? `Observed ${formatElapsedSince(d.observedAt)}`
+              : d.source === 'tornstats' && (d.syncedAt || d.updated)
+                ? `Synced ${formatElapsedSince(d.syncedAt || d.updated)}; observation date unavailable`
+                : '';
+            return `<span class="role-chip" title="${escapeHtml(when)}">${escapeHtml(rk)} <strong class="${getBadge(d.cpr)}">${tag} ${d.cpr}%</strong></span>`;
           }).join('') : '<span class="muted">&mdash;</span>';
         } else {
           const info = getMultiFactorCpr(uid, roleFilter);
           if (info && typeof info.val === 'number') {
             const tag = info.rawSource === 'tornstats' ? 'Stats' : 'Torn';
-            cprCell = `<span class="badge ${getBadge(info.val)}">${tag} ${info.val}%</span>`;
+            const when = info.observedAt
+              ? `Observed ${formatElapsedSince(info.observedAt)}`
+              : info.rawSource === 'tornstats' && info.syncedAt
+                ? `TornStats synced ${formatElapsedSince(info.syncedAt)}; observation date unavailable`
+                : 'Torn-reported CPR';
+            cprCell = `<span class="badge ${getBadge(info.val)}" title="${escapeHtml(when)}">${tag} ${info.val}%</span>`;
           } else {
             cprCell = '<span class="muted">&mdash;</span>';
           }
