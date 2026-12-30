@@ -1902,8 +1902,8 @@
                 const rk = `${c.name} :: ${rolePosition}`;
                 const prev = db.cprHistory[uid][rk];
                 const crimeObservedAt = (c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : 0;
-                if (!prev || prev.source === 'personal' ||
-                    (isViewerSlot && srcTag !== 'completed') ||
+                if (!prev ||
+                    (srcTag !== 'completed' && (prev.source === 'personal' || isViewerSlot)) ||
                     (srcTag === 'completed' && crimeObservedAt >= Number(prev.observedAt || prev.updated || 0))) {
                   const observedAt = srcTag === 'completed'
                     ? ((c.executed_at || c.ready_at) ? (c.executed_at || c.ready_at) * 1000 : null)
