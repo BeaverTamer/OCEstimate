@@ -608,6 +608,7 @@
     const MEMBER_AUTH_URL = 'https://tornproxy.thebeavertamer.workers.dev/member/auth';
     const MEMBER_SESSION_KEY = 'razers_oc_member_session';
     let memberSessionToken = (() => { try { return sessionStorage.getItem(MEMBER_SESSION_KEY) || ''; } catch (e) { return ''; } })();
+    let memberSessionVerified = false;
 
     const DB_KEY = 'razers_oc2_gh_fb_v1';
     const LEGACY_DB_KEY = 'torn_oc2_multifactor_db_v3';
@@ -1103,6 +1104,10 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const remote = await res.json();
         if (!remote || typeof remote !== 'object') {
+          db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
+          memberSessionVerified = true;
+          saveDB();
+          renderAll();
           return notify(`Connected to "${BOARD_ID}" (empty board).`);
         }
         db.members = remote.members || db.members || {};
@@ -1114,11 +1119,14 @@
         db.lastJoinedOc = remote.lastJoinedOc || db.lastJoinedOc || {};
         db.processedCrimeIds = Array.isArray(remote.processedCrimeIds) ? remote.processedCrimeIds : (db.processedCrimeIds || []);
         db.activeCrimes = Array.isArray(remote.activeCrimes) ? remote.activeCrimes : (db.activeCrimes || []);
+        memberSessionVerified = true;
         saveDB();
         renderAll();
         const syncedWhen = remote.updatedAt ? ` • updated ${formatElapsedSince(remote.updatedAt)}` : '';
         notify(`Loaded "${BOARD_ID}": ${db.ceOrder.length} members, ${db.activeCrimes.length} active OCs${syncedWhen}.`);
       } catch (e) {
+        memberSessionVerified = false;
+        renderAll();
         notify(`Firebase load error: ${e.message}`, true);
       }
     }
@@ -1628,6 +1636,7 @@
 
     function signOutMember() {
       memberSessionToken = '';
+      memberSessionVerified = false;
       try { sessionStorage.removeItem(MEMBER_SESSION_KEY); } catch (e) {}
       try { localStorage.removeItem(DB_KEY); } catch (e) {}
       db = { members: {}, ceOrder: [], cprHistory: {}, crimeTiers: {}, roleRunCounts: {}, lastJoinedOc: {}, processedCrimeIds: [], activeCrimes: [], updatedAt: 0 };
@@ -1784,6 +1793,17 @@
     }
 
     function renderAll() {
+      if (!memberSessionVerified) {
+        document.getElementById('kpiCrimes').textContent = '—';
+        document.getElementById('kpiMembers').textContent = '—';
+        document.getElementById('kpiLogs').textContent = '—';
+        document.getElementById('kpiRuns').textContent = '—';
+        document.getElementById('kpiWin').textContent = '—';
+        document.getElementById('crimesGrid').innerHTML = '<p class="muted">Sign in with a verified Razer alliance account to view the shared OC board.</p>';
+        document.getElementById('rosterBody').innerHTML = '<tr><td colspan="6" class="muted">Member verification required.</td></tr>';
+        document.getElementById('optGrid').innerHTML = '<p class="muted">Member verification required.</p>';
+        return;
+      }
       document.getElementById('kpiCrimes').textContent = db.activeCrimes.length;
       document.getElementById('kpiMembers').textContent = db.ceOrder.length;
       let logs = 0;
